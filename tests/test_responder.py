@@ -1,0 +1,198 @@
+import asyncio
+import hashlib
+import hmac
+from dataclasses import replace
+from pathlib import Path
+
+from welcome_responder.brain import Decision
+from welcome_responder.config import ResponderSettings
+from welcome_responder.db import DB
+from welcome_responder.instagram import split_dm
+from welcome_responder.rules import Rule, find_rule, load_rules
+from welcome_responder.service import Responder
+from welcome_responder.webhook import Comment, DirectMessage, parse_events, verify_signature
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+# ---------------------------------------------------------------- правила
+def test_keywords_match_whole_words_and_plus():
+    price = Rule("Цена", ["цена", "сколько стоит", "баға"])
+    plus = Rule("Плюс", ["+"])
+    assert price.matches("А ЦЕНА какая?")
+    assert price.matches("скажите, сколько  стоит тур")
+    assert price.matches("Баға қанша?")
+    assert not price.matches("отличная оценка")
+    assert plus.matches("+") and plus.matches("+++") and plus.matches("хочу +")
+    assert not plus.matches("+7 777 123 45 67") and not plus.matches("2+2")
+
+
+def test_first_rule_wins_and_channels():
+    rules = [Rule("thanks", ["спасибо"], channels=("comments",)), Rule("price", ["цена"])]
+    assert find_rule(rules, "спасибо, цена?", "comments").name == "thanks"
+    assert find_rule(rules, "спасибо, цена?", "messages").name == "price"
+
+
+def test_default_replies_file_is_valid():
+    rules = load_rules(ROOT / "replies.yaml")
+    assert rules and all(r.keywords and (r.dm or r.comment_reply) for r in rules)
+    assert find_rule(rules, "Цена?", "comments").name == "Цена"
+    assert find_rule(rules, "хочу забронировать", "messages").name == "Бронь"
+    assert find_rule(rules, "мой телефон 87771234567", "messages") is None
+
+
+# ---------------------------------------------------------------- вебхуки
+def test_signature():
+    body = b'{"a":1}'
+    sig = "sha256=" + hmac.new(b"secret", body, hashlib.sha256).hexdigest()
+    assert verify_signature("secret", body, sig)
+    assert not verify_signature("secret", body, "sha256=00")
+    assert not verify_signature("secret", body, None)
+
+
+def test_parse_dm_echo_and_comment():
+    payload = {"object": "instagram", "entry": [{
+        "id": "ME",
+        "messaging": [
+            {"sender": {"id": "U1"}, "recipient": {"id": "ME"}, "message": {"mid": "m1", "text": "Цена?"}},
+            {"sender": {"id": "ME"}, "recipient": {"id": "U1"}, "message": {"mid": "m2", "text": "ok", "is_echo": True}},
+            {"sender": {"id": "U1"}, "recipient": {"id": "ME"}, "read": {"mid": "m2"}},
+        ],
+        "changes": [
+            {"field": "comments", "value": {"id": "c1", "text": "+", "from": {"id": "U2", "username": "anna"},
+                                            "media": {"id": "M1"}}},
+            {"field": "comments", "value": {"id": "c2", "text": "Спасибо!", "from": {"id": "ME", "username": "wt"}}},
+        ],
+    }]}
+    ev = parse_events(payload, "ME")
+    assert ev[0] == DirectMessage("m1", "U1", "Цена?")
+    assert ev[1].is_echo and ev[1].user_id == "U1"
+    assert ev[2] == Comment("c1", "U2", "anna", "+", "M1", "")
+    assert len(ev) == 3  # прочтение и наш собственный комментарий пропущены
+
+
+def test_split_dm():
+    parts = split_dm("слово " * 400, 1000)
+    assert all(len(p) <= 1000 for p in parts) and len(parts) == 3
+
+
+# ---------------------------------------------------------------- сценарии
+class FakeIG:
+    def __init__(self):
+        self.dms, self.private, self.comments = [], [], []
+        self.n = 0
+
+    async def send_dm(self, user_id, text):
+        self.n += 1
+        self.dms.append((user_id, text))
+        return [f"out{self.n}"]
+
+    async def private_reply(self, comment_id, text):
+        self.n += 1
+        self.private.append((comment_id, text))
+        return [f"out{self.n}"]
+
+    async def reply_comment(self, comment_id, text):
+        self.comments.append((comment_id, text))
+        return "r1"
+
+    async def username(self, user_id):
+        return "tourist"
+
+
+class FakeBrain:
+    def __init__(self, decision):
+        self.decision = decision
+        self.calls = []
+
+    def update_knowledge(self, *a):
+        pass
+
+    async def decide(self, channel, text, history, context=""):
+        self.calls.append((channel, text, history))
+        return self.decision
+
+
+def make(tmp_path, brain=None):
+    s = replace(ResponderSettings(), db_path=tmp_path / "r.db", rules_path=ROOT / "replies.yaml",
+                faq_path=tmp_path / "none.md", debounce_seconds=0.01, notify_all=False)
+    notes = []
+
+    async def notify(text, buttons):
+        notes.append((text, buttons))
+
+    ig = FakeIG()
+    return Responder(s, DB(s.db_path), ig, notify, brain), ig, notes
+
+
+async def _drain():
+    await asyncio.sleep(0.05)
+
+
+def test_comment_keyword_gets_public_and_private_reply(tmp_path):
+    async def go():
+        r, ig, notes = make(tmp_path)
+        c = Comment("c1", "U2", "anna", "Цена?", "M1")
+        await r.on_comment(c)
+        await r.on_comment(c)  # повтор вебхука игнорируется
+        assert ig.comments == [("c1", "Здравствуйте! Отправили цены и подробности вам в директ 📩")]
+        assert len(ig.private) == 1 and "Цена зависит" in ig.private[0][1]
+        assert len(notes) == 1 and "Заявка" in notes[0][0]
+        # второй комментарий того же человека: публичный ответ есть, директ повторно не шлём
+        await r.on_comment(Comment("c2", "U2", "anna", "цена", "M2"))
+        assert len(ig.comments) == 2 and len(ig.private) == 1
+    asyncio.run(go())
+
+
+def test_dm_keyword_debounced_into_one_reply(tmp_path):
+    async def go():
+        r, ig, notes = make(tmp_path)
+        await r.on_dm(DirectMessage("m1", "U1", "Здравствуйте"))
+        await r.on_dm(DirectMessage("m2", "U1", "+"))
+        await _drain()
+        assert len(ig.dms) == 1 and "даты поездки" in ig.dms[0][1]
+    asyncio.run(go())
+
+
+def test_dm_without_rule_goes_to_claude_and_handoff_pauses_bot(tmp_path):
+    async def go():
+        brain = FakeBrain(Decision("handoff", reply="Уточню у менеджера 🙏", handoff_reason="Спрашивает про визу в Китай"))
+        r, ig, notes = make(tmp_path, brain)
+        await r.on_dm(DirectMessage("m1", "U1", "Нужна ли виза в Китай?"))
+        await _drain()
+        assert ig.dms == [("U1", "Уточню у менеджера 🙏")]
+        assert "Нужен менеджер" in notes[0][0] and r.db.is_human("U1")
+        # пока диалог у менеджера, бот молчит и только пересылает
+        await r.on_dm(DirectMessage("m2", "U1", "цена?"))
+        await _drain()
+        assert len(ig.dms) == 1 and "ведёт менеджер" in notes[-1][0]
+        # менеджер отвечает из Telegram
+        link_id = int(notes[-1][1][0][0][1].split(":")[1])
+        await r.manager_reply(link_id, "Виза нужна, поможем оформить")
+        assert ig.dms[-1] == ("U1", "Виза нужна, поможем оформить")
+    asyncio.run(go())
+
+
+def test_human_reply_from_instagram_app_pauses_bot(tmp_path):
+    async def go():
+        r, ig, notes = make(tmp_path)
+        await r.on_dm(DirectMessage("m1", "U1", "цена"))
+        await _drain()
+        # эхо нашего же сообщения — не пауза
+        r.echo_delay = 0
+        await r._on_echo(DirectMessage("out1", "U1", ig.dms[0][1], is_echo=True))
+        assert not r.db.is_human("U1")
+        await r._on_echo(DirectMessage("human1", "U1", "Здравствуйте, это Айгерим", is_echo=True))
+        assert r.db.is_human("U1")
+    asyncio.run(go())
+
+
+def test_disabled_bot_does_not_reply(tmp_path):
+    async def go():
+        r, ig, notes = make(tmp_path)
+        r.db.set_flag("enabled", False)
+        await r.on_comment(Comment("c1", "U2", "anna", "+"))
+        await r.on_dm(DirectMessage("m1", "U1", "цена"))
+        await _drain()
+        assert not ig.comments and not ig.dms and not ig.private
+    asyncio.run(go())
