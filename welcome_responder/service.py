@@ -10,7 +10,7 @@ from typing import Awaitable, Callable, Protocol
 from .brain import Brain, Decision
 from .config import ResponderSettings, load_business_profile, load_faq
 from .db import DB
-from .rules import Rule, find_rule, load_rules
+from .rules import Rule, find_phone, find_rule, load_phone_reply, load_rules
 from .webhook import Comment, DirectMessage
 
 log = logging.getLogger(__name__)
@@ -53,11 +53,13 @@ class Responder:
         self._pending: dict[str, list[DirectMessage]] = {}
         self._timers: dict[str, asyncio.Task] = {}
         self._locks: dict[str, asyncio.Lock] = {}
+        self._delayed: dict[str, asyncio.Task] = {}  # отложенные ответы по кодовым словам
         self.echo_delay = 3.0  # сек: даём боту записать id своего сообщения до прихода эха
         self.reload()
 
     def reload(self) -> int:
         self.rules = load_rules(self.s.rules_path)
+        self.phone_reply = load_phone_reply(self.s.rules_path)
         if self.brain:
             self.brain.update_knowledge(load_business_profile(), load_faq(self.s.faq_path), rules_summary(self.rules))
         return len(self.rules)
@@ -118,6 +120,26 @@ class Responder:
                 log.exception("dm processing failed")
                 await self.notify(f"⚠️ Ошибка при ответе в директ: {escape(type(e).__name__)}: {_q(str(e), 300)}", [])
 
+    async def _delayed_dm(self, user_id: str, rule: Rule, head: str, name: str) -> None:
+        try:
+            await asyncio.sleep(rule.dm_delay)
+        except asyncio.CancelledError:
+            return
+        self._delayed.pop(user_id, None)
+        async with self._lock(user_id):
+            if not self.enabled or self.db.is_human(user_id):
+                return
+            try:
+                await self._send_dm(user_id, rule.dm)
+            except Exception as e:
+                log.exception("delayed dm failed")
+                return await self.notify(f"{head}\n\n⚠️ Не удалось отправить ответ: {_q(str(e), 300)}",
+                                         self._dm_buttons(user_id, name, False))
+            if rule.notify or self.s.notify_all:
+                mark = "🔥 Заявка" if rule.notify else "✅ Ответ"
+                await self.notify(f"{head}\n\n{mark} по слову «{escape(rule.name)}»: через {rule.dm_delay:g} с бот "
+                                  "попросил номер телефона.", self._dm_buttons(user_id, name, False))
+
     async def _on_echo(self, ev: DirectMessage) -> None:
         await asyncio.sleep(self.echo_delay)
         if not ev.mid or self.db.is_seen(f"out:{ev.mid}") or not self.db.mark_seen(f"echo:{ev.mid}"):
@@ -148,13 +170,36 @@ class Responder:
 
         if not self.enabled:
             return
+        phone = find_phone(text)
         if self.db.is_human(user_id):
-            return await self.notify(head + "\n\n👤 Диалог ведёт менеджер.", self._dm_buttons(user_id, name, True))
+            extra = f"\n📞 Номер: <b>{escape(phone)}</b>" if phone else ""
+            return await self.notify(head + extra + "\n\n👤 Диалог ведёт менеджер.", self._dm_buttons(user_id, name, True))
         if not text:
             return await self.notify(head + "\n\nФото/видео/стикер без текста — бот не отвечает.",
                                      self._dm_buttons(user_id, name, False))
 
+        if phone:
+            # Клиент оставил номер: благодарим, передаём менеджеру, бот дальше молчит.
+            if (t := self._delayed.pop(user_id, None)) is not None:
+                t.cancel()
+            interest = self.db.last_rule(user_id)
+            await self._send_dm(user_id, self.phone_reply)
+            self.db.set_human(user_id, self.s.human_pause_hours)
+            msg = f"{head}\n\n📞 <b>Новая заявка: {escape(phone)}</b>"
+            if interest:
+                msg += f"\nИнтерес: {escape(interest)}"
+            msg += "\nБот поблагодарил и сказал, что менеджер свяжется. Дальше диалог ваш."
+            return await self.notify(msg, self._dm_buttons(user_id, name, True))
+
+        if user_id in self._delayed:
+            return  # уже ждём, чтобы ответить по кодовому слову — этот ответ покроет и новое сообщение
+
         rule = find_rule(self.rules, text, "messages")
+        if rule and rule.dm and rule.dm_delay > 0 \
+                and not self.db.rule_sent_recently(user_id, rule.name, self.s.rule_repeat_hours):
+            self.db.mark_rule_sent(user_id, rule.name)
+            self._delayed[user_id] = asyncio.create_task(self._delayed_dm(user_id, rule, head, name))
+            return
         if rule and rule.dm and not self.db.rule_sent_recently(user_id, rule.name, self.s.rule_repeat_hours):
             await self._send_dm(user_id, rule.dm)
             self.db.mark_rule_sent(user_id, rule.name)
@@ -204,6 +249,16 @@ class Responder:
         buttons: Buttons = [[("✍️ Ответить под комментарием", f"rep:{link}")]]
         if ev.user_id:
             buttons[0].append(("💬 Написать в директ", f"rpd:{link}"))
+
+        phone = find_phone(ev.text)
+        if phone:
+            reply = "Спасибо! Менеджер свяжется с вами 🙌"
+            await self.ig.reply_comment(ev.comment_id, reply)
+            self.db.add_message(ev.user_id, "comment", "bot", reply)
+            interest = self.db.last_rule(ev.user_id) if ev.user_id else ""
+            return await self.notify(f"{head}\n\n📞 <b>Номер в комментарии: {escape(phone)}</b>"
+                                     + (f"\nИнтерес: {escape(interest)}" if interest else "")
+                                     + "\n(Номер виден всем — при желании скройте комментарий.)", buttons)
 
         rule = find_rule(self.rules, ev.text, "comments")
         if rule:

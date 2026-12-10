@@ -196,3 +196,69 @@ def test_disabled_bot_does_not_reply(tmp_path):
         await _drain()
         assert not ig.comments and not ig.dms and not ig.private
     asyncio.run(go())
+
+
+# ---------------------------------------------------------------- кодовые слова и номер телефона
+from welcome_responder.rules import find_phone  # noqa: E402
+
+
+def test_find_phone():
+    assert find_phone("мой номер 8 777 123 45 67") == "+77771234567"
+    assert find_phone("+7(701)1234567") == "+77011234567"
+    assert find_phone("+998 90 123 45 67") == "+998901234567"
+    assert find_phone("Ташкент, 2 взрослых, 25.12–05.01, бюджет 500000") == ""
+
+
+def _fast(r):
+    for rule in r.rules:
+        if rule.dm_delay:
+            rule.dm_delay = 0.05
+
+
+def test_code_word_in_comment_replies_publicly_and_in_dm_at_once(tmp_path):
+    async def go():
+        r, ig, notes = make(tmp_path)
+        await r.on_comment(Comment("c1", "U2", "anna", "Ташкент", "M1"))
+        assert ig.comments == [("c1", "Уже написали вам в директ 📩")]
+        assert len(ig.private) == 1 and "номер телефона" in ig.private[0][1]
+    asyncio.run(go())
+
+
+def test_code_word_in_dm_answered_after_delay(tmp_path):
+    async def go():
+        r, ig, notes = make(tmp_path)
+        _fast(r)
+        await r.on_dm(DirectMessage("m1", "U1", "Амисой, Новый год"))
+        await asyncio.sleep(0.03)
+        assert ig.dms == []                      # не сразу
+        await asyncio.sleep(0.1)
+        assert len(ig.dms) == 1 and "номер телефона" in ig.dms[0][1]
+        assert "Заявка" in notes[-1][0]
+    asyncio.run(go())
+
+
+def test_phone_before_delay_cancels_question_and_notifies_manager(tmp_path):
+    async def go():
+        brain = FakeBrain(Decision("reply", reply="не должен вызываться"))
+        r, ig, notes = make(tmp_path, brain)
+        _fast(r)
+        r.s = replace(r.s, debounce_seconds=0.005)
+        await r.on_dm(DirectMessage("m1", "U1", "Ташкент"))
+        await asyncio.sleep(0.02)
+        await r.on_dm(DirectMessage("m2", "U1", "87771234567 Айгерим"))
+        await asyncio.sleep(0.15)
+        assert [t for _, t in ig.dms] == [r.phone_reply]   # вопрос про номер не отправлен
+        assert "+77771234567" in notes[-1][0] and "Ташкент" in notes[-1][0]
+        assert r.db.is_human("U1") and not brain.calls
+    asyncio.run(go())
+
+
+def test_phone_after_comment_code_word_keeps_interest(tmp_path):
+    async def go():
+        r, ig, notes = make(tmp_path)
+        await r.on_comment(Comment("c1", "U2", "anna", "амисой", "M1"))
+        await r.on_dm(DirectMessage("m1", "U2", "+7 701 123 45 67"))
+        await _drain()
+        assert ig.dms[-1][1] == r.phone_reply
+        assert "+77011234567" in notes[-1][0] and "Амисой" in notes[-1][0]
+    asyncio.run(go())

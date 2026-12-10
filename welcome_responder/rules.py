@@ -24,6 +24,7 @@ class Rule:
     dm: str = ""              # сообщение в директ (на комментарий — приватным ответом)
     channels: tuple[str, ...] = CHANNELS
     notify: bool = False      # сообщить менеджеру в Telegram (горячая заявка)
+    dm_delay: float = 0       # сек: ответить в директ не сразу (только когда клиент сам написал в директ)
     _patterns: list[re.Pattern] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
@@ -67,5 +68,31 @@ def load_rules(path: Path) -> list[Rule]:
             dm=str(item.get("dm") or "").strip(),
             channels=channels,
             notify=bool(item.get("notify", False)),
+            dm_delay=float(item.get("dm_delay") or 0),
         ))
     return rules
+
+
+DEFAULT_PHONE_REPLY = "Спасибо! Номер получили, менеджер свяжется с вами в ближайшее время 🙌"
+
+_PHONE_RE = re.compile(r"(?<!\d)\+?\d[\d\s\-()]{8,16}\d(?!\d)")
+
+
+def find_phone(text: str) -> str:
+    """Номер телефона из текста: «8 777 123 45 67», «+7(777)1234567», «+998 90 123 45 67»."""
+    for m in _PHONE_RE.finditer(text or ""):
+        digits = re.sub(r"\D", "", m.group())
+        if len(digits) == 11 and digits[0] in "78":
+            return "+7" + digits[1:]
+        if len(digits) == 10 and digits[0] == "7":   # 777 123 45 67 без кода страны
+            return "+7" + digits
+        if 11 <= len(digits) <= 13:
+            return "+" + digits
+    return ""
+
+
+def load_phone_reply(path: Path) -> str:
+    if not path.exists():
+        return DEFAULT_PHONE_REPLY
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return str(data.get("phone_reply") or DEFAULT_PHONE_REPLY).strip()

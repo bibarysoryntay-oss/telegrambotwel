@@ -114,6 +114,11 @@ class DB:
             return c.execute("SELECT 1 FROM rule_sends WHERE user_id=? AND rule=? AND at>?",
                              (user_id, rule, since)).fetchone() is not None
 
+    def last_rule(self, user_id: str) -> str:
+        with self.conn() as c:
+            r = c.execute("SELECT rule FROM rule_sends WHERE user_id=? ORDER BY rowid DESC LIMIT 1", (user_id,)).fetchone()
+        return r["rule"] if r else ""
+
     def mark_rule_sent(self, user_id: str, rule: str) -> None:
         with self.conn() as c:
             c.execute("INSERT INTO rule_sends(user_id, rule, at) VALUES (?,?,?)", (user_id, rule, iso(now())))
