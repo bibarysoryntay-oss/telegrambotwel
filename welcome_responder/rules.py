@@ -24,6 +24,7 @@ class Rule:
     dm: str = ""              # сообщение в директ (на комментарий — приватным ответом)
     channels: tuple[str, ...] = CHANNELS
     notify: bool = False      # сообщить менеджеру в Telegram (горячая заявка)
+    direction: str = ""       # как подписать направление в заявке (по умолчанию — name)
     dm_delay: float = 0       # сек: ответить в директ не сразу (только когда клиент сам написал в директ)
     _patterns: list[re.Pattern] = field(default_factory=list, repr=False)
 
@@ -69,6 +70,7 @@ def load_rules(path: Path) -> list[Rule]:
             channels=channels,
             notify=bool(item.get("notify", False)),
             dm_delay=float(item.get("dm_delay") or 0),
+            direction=str(item.get("direction") or "").strip(),
         ))
     return rules
 

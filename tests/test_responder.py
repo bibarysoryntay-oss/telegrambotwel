@@ -248,7 +248,7 @@ def test_phone_before_delay_cancels_question_and_notifies_manager(tmp_path):
         await r.on_dm(DirectMessage("m2", "U1", "87771234567 Айгерим"))
         await asyncio.sleep(0.15)
         assert [t for _, t in ig.dms] == [r.phone_reply]   # вопрос про номер не отправлен
-        assert "+77771234567" in notes[-1][0] and "Ташкент" in notes[-1][0]
+        assert "Телефон: +77771234567" in notes[-1][0] and "Направление: Узбекистан (Ташкент)" in notes[-1][0]
         assert r.db.is_human("U1") and not brain.calls
     asyncio.run(go())
 

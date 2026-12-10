@@ -120,6 +120,20 @@ class Responder:
                 log.exception("dm processing failed")
                 await self.notify(f"⚠️ Ошибка при ответе в директ: {escape(type(e).__name__)}: {_q(str(e), 300)}", [])
 
+    def _lead_card(self, source: str, user_id: str, name: str, phone: str) -> str:
+        """Заявка в том же виде, что заявки с сайта: имя, телефон, направление, комментарий."""
+        last = self.db.last_rule(user_id) if user_id else ""
+        direction = next((r.direction or r.name for r in self.rules if r.name == last), last)
+        texts = [r["text"] for r in self.db.history(user_id, 10) if r["author"] == "client"][-3:] if user_id else []
+        who = f'<a href="https://instagram.com/{escape(name)}">@{escape(name)}</a>' if name else "—"
+        lines = [f"📸 <b>Новая заявка из Instagram ({source})</b>", "",
+                 f"Имя: {who}", f"Телефон: {escape(phone)}"]
+        if direction:
+            lines.append(f"Направление: {escape(direction)}")
+        if texts:
+            lines += ["", f"Комментарий: {_q(' / '.join(texts), 500)}"]
+        return "\n".join(lines)
+
     async def _delayed_dm(self, user_id: str, rule: Rule, head: str, name: str) -> None:
         try:
             await asyncio.sleep(rule.dm_delay)
@@ -182,13 +196,10 @@ class Responder:
             # Клиент оставил номер: благодарим, передаём менеджеру, бот дальше молчит.
             if (t := self._delayed.pop(user_id, None)) is not None:
                 t.cancel()
-            interest = self.db.last_rule(user_id)
             await self._send_dm(user_id, self.phone_reply)
             self.db.set_human(user_id, self.s.human_pause_hours)
-            msg = f"{head}\n\n📞 <b>Новая заявка: {escape(phone)}</b>"
-            if interest:
-                msg += f"\nИнтерес: {escape(interest)}"
-            msg += "\nБот поблагодарил и сказал, что менеджер свяжется. Дальше диалог ваш."
+            msg = self._lead_card("директ", user_id, name, phone)
+            msg += "\n\n<i>Бот поблагодарил и сказал, что менеджер свяжется. Дальше диалог ваш.</i>"
             return await self.notify(msg, self._dm_buttons(user_id, name, True))
 
         if user_id in self._delayed:
@@ -255,10 +266,9 @@ class Responder:
             reply = "Спасибо! Менеджер свяжется с вами 🙌"
             await self.ig.reply_comment(ev.comment_id, reply)
             self.db.add_message(ev.user_id, "comment", "bot", reply)
-            interest = self.db.last_rule(ev.user_id) if ev.user_id else ""
-            return await self.notify(f"{head}\n\n📞 <b>Номер в комментарии: {escape(phone)}</b>"
-                                     + (f"\nИнтерес: {escape(interest)}" if interest else "")
-                                     + "\n(Номер виден всем — при желании скройте комментарий.)", buttons)
+            msg = self._lead_card("комментарий", ev.user_id, name, phone)
+            msg += "\n\n<i>Номер виден всем — при желании скройте комментарий.</i>"
+            return await self.notify(msg, buttons)
 
         rule = find_rule(self.rules, ev.text, "comments")
         if rule:
