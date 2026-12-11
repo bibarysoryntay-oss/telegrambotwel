@@ -861,8 +861,7 @@
         margin-top: 8px;
       }
       .seg button,
-      .pair button,
-      .with button {
+      .pair button {
         border: 1px solid var(--line);
         background: var(--surface);
         color: var(--muted);
@@ -892,21 +891,37 @@
       }
       /* Сладкое / мучное в конкретный приём пищи */
       .with {
-        display: flex;
+        display: grid;
+        grid-template-columns: 92px 1fr;
         align-items: center;
-        gap: 6px;
-        margin-top: 8px;
-        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 7px;
       }
       .with .with-label {
         font-size: 13px;
+        font-weight: 600;
         color: var(--muted);
-        margin-right: 2px;
+        white-space: nowrap;
       }
-      .with button {
-        border-radius: 99px;
-        padding: 6px 11px;
-        font-size: 13px;
+      .seg.mini {
+        margin-top: 0;
+        gap: 4px;
+      }
+      .seg.mini button {
+        border-radius: 8px;
+        padding: 5px 2px;
+        font-size: 12px;
+      }
+      @media (max-width: 380px) {
+        .with {
+          grid-template-columns: 80px 1fr;
+        }
+        .with .with-label {
+          font-size: 12px;
+        }
+        .seg.mini button {
+          font-size: 11px;
+        }
       }
       .fweek .c {
         font-size: 10px;
@@ -2355,10 +2370,10 @@
        * Отметки по дням в state.food[день]:
        *   sweet, flour — 'none' (не ел) | 'some' (немного, норма) | 'over' (переборщил)
        *   breakfast, lunch, dinner — 'good' | 'bad'; notes[приём] — что съел.
-       *   with[приём] — ['sweet', 'flour']: было ли сладкое / мучное именно
-       *   в этот приём (приёмы: breakfast, lunch, dinner, snack — перекус).
-       *   Если отметить сладкое в приёме, а за день оно ещё не отмечено,
-       *   за день ставится «Немного» (auto[sweet] = true — поставлено само).
+       *   with[приём] = {sweet, flour: 'none' | 'some' | 'over'} — сладкое и
+       *   мучное в конкретный приём (breakfast, lunch, dinner, snack — перекус).
+       *   Итог дня по сладкому/мучному — худшая отметка за приёмы; sweet/flour
+       *   за весь день остались только у старых дней, отмеченных до этого.
        * В кольцо дня не входит: у питания свой итог дня.
        */
       var FOOD_LEVELS = [
@@ -2397,44 +2412,52 @@
       function foodOf(d) {
         return state.food[d] || {};
       }
-      function withOf(d, meal) {
-        var f = foodOf(d);
-        return (f.with && f.with[meal]) || [];
+      var LEVEL_RANK = { none: 0, some: 1, over: 2 };
+      // Отметка сладкого/мучного в приём пищи: 'none' | 'some' | 'over' | undefined.
+      function mealLevel(d, meal, item) {
+        var w = foodOf(d).with;
+        var v = w && w[meal];
+        if (Array.isArray(v)) return v.indexOf(item) !== -1 ? 'some' : undefined; // старый формат
+        return v ? v[item] : undefined;
       }
-      // Когда было сладкое / мучное за день: ['обед', 'перекус'].
-      function whenEaten(d, item) {
-        return EAT_TIMES.filter((m) => withOf(d, m.key).indexOf(item) !== -1);
-      }
-      function toggleWith(d, meal, item) {
+      function setMealLevel(d, meal, item, level) {
         var f = state.food[d] || {};
         f.with = f.with || {};
-        var list = (f.with[meal] || []).slice();
-        var i = list.indexOf(item);
-        if (i === -1) list.push(item);
-        else list.splice(i, 1);
-        if (list.length) f.with[meal] = list;
+        var cur = f.with[meal];
+        if (Array.isArray(cur)) {
+          var conv = {};
+          cur.forEach((k) => (conv[k] = 'some'));
+          cur = conv;
+        }
+        cur = Object.assign({}, cur || {});
+        if (cur[item] === level) delete cur[item];
+        else cur[item] = level;
+        if (Object.keys(cur).length) f.with[meal] = cur;
         else delete f.with[meal];
         if (!Object.keys(f.with).length) delete f.with;
+        delete f.auto;
         state.food[d] = f;
-        var any = whenEaten(d, item).length > 0;
-        f.auto = f.auto || {};
-        if (any && (!f[item] || f[item] === 'none')) {
-          f[item] = 'some';
-          f.auto[item] = true;
-        } else if (!any && f.auto[item]) {
-          if (f[item] === 'some') delete f[item];
-          delete f.auto[item];
-        }
-        if (!Object.keys(f.auto).length) delete f.auto;
         if (!Object.keys(f).some((k) => k !== 'notes')) delete state.food[d];
         save();
       }
+      // Итог дня: худшая отметка за приёмы пищи (у старых дней — отметка за день).
+      function dayLevel(d, item) {
+        var worst;
+        EAT_TIMES.forEach(function (m) {
+          var v = mealLevel(d, m.key, item);
+          if (v && (worst === undefined || LEVEL_RANK[v] > LEVEL_RANK[worst])) worst = v;
+        });
+        return worst || foodOf(d)[item];
+      }
+      // Когда было сладкое / мучное за день: приёмы с «Немного» или «Переборщил».
+      function whenEaten(d, item) {
+        return EAT_TIMES.filter(function (m) {
+          var v = mealLevel(d, m.key, item);
+          return v === 'some' || v === 'over';
+        });
+      }
       function setFood(d, key, value) {
         var f = state.food[d] || {};
-        if (f.auto) {
-          delete f.auto[key]; // выбрали сами — больше не «поставлено само»
-          if (!Object.keys(f.auto).length) delete f.auto;
-        }
         if (f[key] === value) delete f[key];
         else f[key] = value;
         if (f[key] !== 'bad' && f.notes) delete f.notes[key];
@@ -2456,9 +2479,10 @@
         var pts = 0;
         var why = [];
         FOOD_ITEMS.forEach(function (it) {
-          if (!f[it.key]) return;
+          var lv = dayLevel(d, it.key);
+          if (!lv) return;
           marked++;
-          if (f[it.key] === 'over') {
+          if (lv === 'over') {
             pts += 2;
             why.push('переборщил ' + it.over);
           }
@@ -2484,7 +2508,7 @@
         };
       }
       function cellClass(d, key) {
-        var v = foodOf(d)[key];
+        var v = FOOD_ITEMS.some((it) => it.key === key) ? dayLevel(d, key) : foodOf(d)[key];
         if (!v) return d > today() ? 'f' : '';
         if (v === 'good' || v === 'none') return 'g';
         if (v === 'some') return 'm';
@@ -2497,36 +2521,6 @@
         var f = foodOf(d);
         var card = document.createElement('div');
         card.className = 'food';
-
-        FOOD_ITEMS.forEach(function (it) {
-          var row = document.createElement('div');
-          row.className = 'food-row';
-          row.innerHTML =
-            '<div class="food-top"><span class="food-name"></span><span class="food-hint"></span></div>';
-          row.querySelector('.food-name').textContent = it.icon + ' ' + it.name;
-          var when = whenEaten(d, it.key);
-          row.querySelector('.food-hint').textContent = when.length
-            ? when.map((m) => m.bad).join(', ')
-            : it.hint;
-          var seg = document.createElement('div');
-          seg.className = 'seg';
-          FOOD_LEVELS.forEach(function (lv) {
-            var b = document.createElement('button');
-            b.type = 'button';
-            b.className = lv.cls;
-            b.textContent = lv.label;
-            b.disabled = !editable;
-            b.setAttribute('aria-pressed', String(f[it.key] === lv.key));
-            b.setAttribute('aria-label', it.name + ': ' + lv.label);
-            b.addEventListener('click', function () {
-              setFood(d, it.key, lv.key);
-              renderAll();
-            });
-            seg.appendChild(b);
-          });
-          row.appendChild(seg);
-          card.appendChild(row);
-        });
 
         EAT_TIMES.forEach(function (m) {
           var row = document.createElement('div');
@@ -2562,32 +2556,37 @@
           if (m === SNACK) {
             var sh = document.createElement('span');
             sh.className = 'food-hint';
-            sh.textContent = 'если было';
+            sh.textContent = 'между приёмами';
             top.lastChild.appendChild(sh);
           }
           row.appendChild(top);
-          var chips = document.createElement('div');
-          chips.className = 'with';
-          var had = withOf(d, m.key);
-          var lbl = document.createElement('span');
-          lbl.className = 'with-label';
-          lbl.textContent = 'Было:';
-          chips.appendChild(lbl);
           FOOD_ITEMS.forEach(function (it) {
-            var b = document.createElement('button');
-            b.type = 'button';
-            b.className = 'm';
-            b.textContent = it.icon + ' ' + it.name;
-            b.disabled = !editable;
-            b.setAttribute('aria-pressed', String(had.indexOf(it.key) !== -1));
-            b.setAttribute('aria-label', m.name + ': ' + it.name.toLowerCase());
-            b.addEventListener('click', function () {
-              toggleWith(d, m.key, it.key);
-              renderAll();
+            var line = document.createElement('div');
+            line.className = 'with';
+            var lbl = document.createElement('span');
+            lbl.className = 'with-label';
+            lbl.textContent = it.icon + ' ' + it.name;
+            line.appendChild(lbl);
+            var seg = document.createElement('div');
+            seg.className = 'seg mini';
+            var cur = mealLevel(d, m.key, it.key);
+            FOOD_LEVELS.forEach(function (lv) {
+              var b = document.createElement('button');
+              b.type = 'button';
+              b.className = lv.cls;
+              b.textContent = lv.label;
+              b.disabled = !editable;
+              b.setAttribute('aria-pressed', String(cur === lv.key));
+              b.setAttribute('aria-label', m.name + ', ' + it.name.toLowerCase() + ': ' + lv.label);
+              b.addEventListener('click', function () {
+                setMealLevel(d, m.key, it.key, lv.key);
+                renderAll();
+              });
+              seg.appendChild(b);
             });
-            chips.appendChild(b);
+            line.appendChild(seg);
+            row.appendChild(line);
           });
-          row.appendChild(chips);
           if (f[m.key] === 'bad') {
             var note = document.createElement('input');
             note.type = 'text';
@@ -2617,7 +2616,7 @@
           score.querySelector('.big').textContent = { g: '✓', m: '!', b: '✕' }[sc.level];
           score.querySelector('b').textContent = sc.title;
           score.querySelector('span').textContent =
-            sc.why + (sc.marked < 5 ? ' · отмечено ' + sc.marked + ' из 5' : '');
+            sc.why;
         } else {
           score.querySelector('.big').textContent = '·';
           score.querySelector('b').textContent = editable
@@ -2721,7 +2720,7 @@
         FOOD_ITEMS.forEach(function (it) {
           var c = { none: 0, some: 0, over: 0 };
           days.forEach(function (d) {
-            var v = state.food[d][it.key];
+            var v = dayLevel(d, it.key);
             if (v) c[v]++;
           });
           var n = c.none + c.some + c.over;
