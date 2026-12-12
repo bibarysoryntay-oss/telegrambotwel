@@ -34,7 +34,7 @@ class ResponderSettings:
     webhook_path: str = field(default_factory=lambda: _env("WEBHOOK_PATH", "/webhook"))
 
     # Поведение
-    ai_replies: bool = field(default_factory=lambda: _env("AI_REPLIES", "true").lower() in ("1", "true", "yes"))
+    ai_replies: bool = field(default_factory=lambda: _env("AI_REPLIES", "false").lower() in ("1", "true", "yes"))
     claude_model: str = field(default_factory=lambda: _env("RESPONDER_MODEL") or _env("CLAUDE_MODEL", "claude-opus-5-5"))
     ai_effort: str = field(default_factory=lambda: _env("RESPONDER_EFFORT", "medium"))
     debounce_seconds: float = field(default_factory=lambda: float(_env("DEBOUNCE_SECONDS", "5")))

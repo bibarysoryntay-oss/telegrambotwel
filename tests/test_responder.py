@@ -262,3 +262,16 @@ def test_phone_after_comment_code_word_keeps_interest(tmp_path):
         assert ig.dms[-1][1] == r.phone_reply
         assert "+77011234567" in notes[-1][0] and "Амисой" in notes[-1][0]
     asyncio.run(go())
+
+
+def test_without_ai_unmatched_dm_goes_to_manager_but_bot_stays_active(tmp_path):
+    async def go():
+        r, ig, notes = make(tmp_path)          # brain=None — режим «только готовые тексты»
+        await r.on_dm(DirectMessage("m1", "U1", "Здравствуйте, есть туры в Египет?"))
+        await _drain()
+        assert ig.dms == [] and "Готового ответа нет" in notes[-1][0]
+        assert not r.db.is_human("U1")
+        await r.on_dm(DirectMessage("m2", "U1", "цена"))
+        await _drain()
+        assert len(ig.dms) == 1                # правило всё равно срабатывает
+    asyncio.run(go())

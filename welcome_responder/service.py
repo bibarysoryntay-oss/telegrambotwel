@@ -221,9 +221,8 @@ class Responder:
             return
 
         if not self.brain:
-            self.db.set_human(user_id, self.s.human_pause_hours)
-            return await self.notify(head + "\n\n⚠️ Ни одно правило не подошло — ответьте клиенту.",
-                                     self._dm_buttons(user_id, name, True))
+            return await self.notify(head + "\n\n⚠️ Готового ответа нет — ответьте клиенту.",
+                                     self._dm_buttons(user_id, name, False))
 
         d: Decision = await self.brain.decide("dm", text, history)
         if d.reply and d.action != "ignore":
