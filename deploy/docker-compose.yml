@@ -1,0 +1,42 @@
+# Автоответчик Instagram Welcome Travel. Отдельно от CRM: своя папка, свой compose.
+# Запуск и обновление: ./deploy/update.sh (из папки /opt/welcome-responder)
+name: welcome-responder
+
+services:
+  responder:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: welcome-responder:local
+    container_name: welcome-responder
+    restart: unless-stopped
+    init: true
+    env_file: ../.env
+    environment:
+      PORT: "8080"
+      WEBHOOK_HOST: "0.0.0.0"
+    volumes:
+      - ../data:/app/data                      # база диалогов (SQLite) — переживает перезапуски
+      - ../replies.yaml:/app/replies.yaml:ro    # тексты можно править без пересборки: потом /reload в Telegram
+      - ../faq.md:/app/faq.md:ro
+    mem_limit: 256m
+    cpus: 0.5
+    # Порты наружу НЕ открываются. Caddy из CRM достучится до бота по имени welcome-responder
+    # через общую docker-сеть CRM (к базе CRM бот не подключается).
+    networks:
+      crm:
+        aliases: [welcome-responder]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+networks:
+  crm:
+    external: true
+    name: ${CRM_NETWORK:-deploy_default}   # имя сети CRM: docker network ls

@@ -1,0 +1,13 @@
+# Добавить в конец /opt/bibarys-crm/deploy/Caddyfile (ничего больше там не менять).
+# Наружу открыты только /webhook (Instagram) и /health; всё остальное — 404.
+bot.wel-crm.space {
+	handle /webhook* {
+		reverse_proxy welcome-responder:8080
+	}
+	handle /health {
+		reverse_proxy welcome-responder:8080
+	}
+	handle {
+		respond 404
+	}
+}
