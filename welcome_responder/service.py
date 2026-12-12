@@ -31,7 +31,8 @@ def rules_summary(rules: list[Rule]) -> str:
     for r in rules:
         out.append(f"- «{r.name}» (слова: {', '.join(r.keywords)})")
         if r.comment_reply:
-            out.append(f"  Ответ под комментарием: {r.comment_reply}")
+            variants = r.comment_reply if isinstance(r.comment_reply, list) else [r.comment_reply]
+            out.append(f"  Ответ под комментарием: {' | '.join(variants)}")
         if r.dm:
             out.append(f"  Ответ в директ: {r.dm}")
     return "\n".join(out)
@@ -262,7 +263,7 @@ class Responder:
 
         phone = find_phone(ev.text)
         if phone:
-            reply = "Спасибо! Менеджер свяжется с вами 🙌"
+            reply = self.phone_reply
             await self.ig.reply_comment(ev.comment_id, reply)
             self.db.add_message(ev.user_id, "comment", "bot", reply)
             msg = self._lead_card("комментарий", ev.user_id, name, phone)
@@ -272,9 +273,9 @@ class Responder:
         rule = find_rule(self.rules, ev.text, "comments")
         if rule:
             done = []
-            if rule.comment_reply:
-                await self.ig.reply_comment(ev.comment_id, rule.comment_reply)
-                self.db.add_message(ev.user_id, "comment", "bot", rule.comment_reply)
+            if reply := rule.comment_text():
+                await self.ig.reply_comment(ev.comment_id, reply)
+                self.db.add_message(ev.user_id, "comment", "bot", reply)
                 done.append("ответ под комментарием")
             if rule.dm and not self.db.rule_sent_recently(ev.user_id, rule.name, self.s.rule_repeat_hours):
                 for mid in await self.ig.private_reply(ev.comment_id, rule.dm):

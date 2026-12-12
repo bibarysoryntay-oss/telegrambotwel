@@ -13,6 +13,7 @@ from welcome_responder.service import Responder
 from welcome_responder.webhook import Comment, DirectMessage, parse_events, verify_signature
 
 ROOT = Path(__file__).resolve().parent.parent
+COMMENTS = {"Написали вам в дайрект 📩", "Сізге дайректке жаздық 📩", "Дайректке жаздық, қарап көріңіз 📩"}
 
 
 # ---------------------------------------------------------------- правила
@@ -36,9 +37,12 @@ def test_first_rule_wins_and_channels():
 def test_default_replies_file_is_valid():
     rules = load_rules(ROOT / "replies.yaml")
     assert rules and all(r.keywords and (r.dm or r.comment_reply) for r in rules)
-    assert find_rule(rules, "Цена?", "comments").name == "Цена"
-    assert find_rule(rules, "хочу забронировать", "messages").name == "Бронь"
-    assert find_rule(rules, "мой телефон 87771234567", "messages") is None
+    assert find_rule(rules, "Ташкент", "comments").name == "Ташкент"
+    for word in ["Амирсой", "Әмірсой", "Әмірсай", "амирсай"]:
+        assert find_rule(rules, word, "comments").name == "Амирсой"
+    for text in ["+", "Инфо керек", "Толығырақ ақпарат берсеңіздер"]:
+        assert find_rule(rules, text, "messages").name == "Инфо / плюс"
+    assert find_rule(rules, "мой телефон +7 777 123 45 67", "messages") is None
 
 
 # ---------------------------------------------------------------- вебхуки
@@ -122,7 +126,10 @@ def make(tmp_path, brain=None):
         notes.append((text, buttons))
 
     ig = FakeIG()
-    return Responder(s, DB(s.db_path), ig, notify, brain), ig, notes
+    r = Responder(s, DB(s.db_path), ig, notify, brain)
+    for rule in r.rules:
+        rule.dm_delay = 0.03 if rule.dm_delay else 0
+    return r, ig, notes
 
 
 async def _drain():
@@ -132,14 +139,14 @@ async def _drain():
 def test_comment_keyword_gets_public_and_private_reply(tmp_path):
     async def go():
         r, ig, notes = make(tmp_path)
-        c = Comment("c1", "U2", "anna", "Цена?", "M1")
+        c = Comment("c1", "U2", "anna", "Инфо керек", "M1")
         await r.on_comment(c)
         await r.on_comment(c)  # повтор вебхука игнорируется
-        assert ig.comments == [("c1", "Здравствуйте! Отправили цены и подробности вам в директ 📩")]
-        assert len(ig.private) == 1 and "Цена зависит" in ig.private[0][1]
+        assert len(ig.comments) == 1 and ig.comments[0][1] in COMMENTS
+        assert len(ig.private) == 1 and "номеріңізді қалдырсаңыз" in ig.private[0][1]
         assert len(notes) == 1 and "Заявка" in notes[0][0]
         # второй комментарий того же человека: публичный ответ есть, директ повторно не шлём
-        await r.on_comment(Comment("c2", "U2", "anna", "цена", "M2"))
+        await r.on_comment(Comment("c2", "U2", "anna", "+", "M2"))
         assert len(ig.comments) == 2 and len(ig.private) == 1
     asyncio.run(go())
 
@@ -149,8 +156,8 @@ def test_dm_keyword_debounced_into_one_reply(tmp_path):
         r, ig, notes = make(tmp_path)
         await r.on_dm(DirectMessage("m1", "U1", "Здравствуйте"))
         await r.on_dm(DirectMessage("m2", "U1", "+"))
-        await _drain()
-        assert len(ig.dms) == 1 and "даты поездки" in ig.dms[0][1]
+        await asyncio.sleep(0.1)
+        assert len(ig.dms) == 1 and "оставить свой номер" in ig.dms[0][1]
     asyncio.run(go())
 
 
@@ -163,7 +170,7 @@ def test_dm_without_rule_goes_to_claude_and_handoff_pauses_bot(tmp_path):
         assert ig.dms == [("U1", "Уточню у менеджера 🙏")]
         assert "Нужен менеджер" in notes[0][0] and r.db.is_human("U1")
         # пока диалог у менеджера, бот молчит и только пересылает
-        await r.on_dm(DirectMessage("m2", "U1", "цена?"))
+        await r.on_dm(DirectMessage("m2", "U1", "Ташкент"))
         await _drain()
         assert len(ig.dms) == 1 and "ведёт менеджер" in notes[-1][0]
         # менеджер отвечает из Telegram
@@ -176,8 +183,8 @@ def test_dm_without_rule_goes_to_claude_and_handoff_pauses_bot(tmp_path):
 def test_human_reply_from_instagram_app_pauses_bot(tmp_path):
     async def go():
         r, ig, notes = make(tmp_path)
-        await r.on_dm(DirectMessage("m1", "U1", "цена"))
-        await _drain()
+        await r.on_dm(DirectMessage("m1", "U1", "Ташкент"))
+        await asyncio.sleep(0.1)
         # эхо нашего же сообщения — не пауза
         r.echo_delay = 0
         await r._on_echo(DirectMessage("out1", "U1", ig.dms[0][1], is_echo=True))
@@ -192,8 +199,8 @@ def test_disabled_bot_does_not_reply(tmp_path):
         r, ig, notes = make(tmp_path)
         r.db.set_flag("enabled", False)
         await r.on_comment(Comment("c1", "U2", "anna", "+"))
-        await r.on_dm(DirectMessage("m1", "U1", "цена"))
-        await _drain()
+        await r.on_dm(DirectMessage("m1", "U1", "Ташкент"))
+        await asyncio.sleep(0.1)
         assert not ig.comments and not ig.dms and not ig.private
     asyncio.run(go())
 
@@ -219,8 +226,8 @@ def test_code_word_in_comment_replies_publicly_and_in_dm_at_once(tmp_path):
     async def go():
         r, ig, notes = make(tmp_path)
         await r.on_comment(Comment("c1", "U2", "anna", "Ташкент", "M1"))
-        assert ig.comments == [("c1", "Уже написали вам в директ 📩")]
-        assert len(ig.private) == 1 and "номер телефона" in ig.private[0][1]
+        assert len(ig.comments) == 1 and ig.comments[0][1] in COMMENTS
+        assert len(ig.private) == 1 and "оставить свой номер" in ig.private[0][1]
     asyncio.run(go())
 
 
@@ -228,11 +235,11 @@ def test_code_word_in_dm_answered_after_delay(tmp_path):
     async def go():
         r, ig, notes = make(tmp_path)
         _fast(r)
-        await r.on_dm(DirectMessage("m1", "U1", "Амисой, Новый год"))
+        await r.on_dm(DirectMessage("m1", "U1", "Әмірсой, Жаңа жыл"))
         await asyncio.sleep(0.03)
         assert ig.dms == []                      # не сразу
         await asyncio.sleep(0.1)
-        assert len(ig.dms) == 1 and "номер телефона" in ig.dms[0][1]
+        assert len(ig.dms) == 1 and "номеріңізді" in ig.dms[0][1]
         assert "Заявка" in notes[-1][0]
     asyncio.run(go())
 
@@ -256,11 +263,11 @@ def test_phone_before_delay_cancels_question_and_notifies_manager(tmp_path):
 def test_phone_after_comment_code_word_keeps_interest(tmp_path):
     async def go():
         r, ig, notes = make(tmp_path)
-        await r.on_comment(Comment("c1", "U2", "anna", "амисой", "M1"))
+        await r.on_comment(Comment("c1", "U2", "anna", "амирсай", "M1"))
         await r.on_dm(DirectMessage("m1", "U2", "+7 701 123 45 67"))
         await _drain()
         assert ig.dms[-1][1] == r.phone_reply
-        assert "+77011234567" in notes[-1][0] and "Амисой" in notes[-1][0]
+        assert "+77011234567" in notes[-1][0] and "Узбекистан (Амирсой)" in notes[-1][0]
     asyncio.run(go())
 
 
@@ -271,7 +278,7 @@ def test_without_ai_unmatched_dm_goes_to_manager_but_bot_stays_active(tmp_path):
         await _drain()
         assert ig.dms == [] and "Готового ответа нет" in notes[-1][0]
         assert not r.db.is_human("U1")
-        await r.on_dm(DirectMessage("m2", "U1", "цена"))
-        await _drain()
+        await r.on_dm(DirectMessage("m2", "U1", "Ташкент"))
+        await asyncio.sleep(0.1)
         assert len(ig.dms) == 1                # правило всё равно срабатывает
     asyncio.run(go())

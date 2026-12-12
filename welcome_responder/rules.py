@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,7 +21,7 @@ def normalize(text: str) -> str:
 class Rule:
     name: str
     keywords: list[str]
-    comment_reply: str = ""   # публичный ответ под комментарием
+    comment_reply: str | list[str] = ""   # публичный ответ под комментарием (или список — выбирается случайно)
     dm: str = ""              # сообщение в директ (на комментарий — приватным ответом)
     channels: tuple[str, ...] = CHANNELS
     notify: bool = False      # сообщить менеджеру в Telegram (горячая заявка)
@@ -38,6 +39,12 @@ class Rule:
             # «+» найдётся в «+» и «+++», но не в «+7 777…» и не в «2+2».
             self._patterns.append(re.compile(rf"(?<!\w){re.escape(kw)}(?!\w)"))
 
+    def comment_text(self) -> str:
+        if isinstance(self.comment_reply, list):
+            options = [x for x in self.comment_reply if x]
+            return random.choice(options) if options else ""
+        return self.comment_reply
+
     def matches(self, text: str) -> bool:
         t = normalize(text)
         return any(p.search(t) for p in self._patterns)
@@ -49,6 +56,12 @@ def find_rule(rules: list[Rule], text: str, channel: str) -> Rule | None:
         if channel in r.channels and r.matches(text):
             return r
     return None
+
+
+def _texts(value) -> str | list[str]:
+    if isinstance(value, list):
+        return [str(x).strip() for x in value if str(x).strip()]
+    return str(value or "").strip()
 
 
 def load_rules(path: Path) -> list[Rule]:
@@ -65,7 +78,7 @@ def load_rules(path: Path) -> list[Rule]:
         rules.append(Rule(
             name=str(item.get("name") or f"правило {i + 1}"),
             keywords=[str(k) for k in kws],
-            comment_reply=str(item.get("comment_reply") or "").strip(),
+            comment_reply=_texts(item.get("comment_reply")),
             dm=str(item.get("dm") or "").strip(),
             channels=channels,
             notify=bool(item.get("notify", False)),
