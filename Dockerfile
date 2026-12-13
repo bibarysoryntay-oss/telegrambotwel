@@ -10,9 +10,8 @@ COPY welcome_scout ./welcome_scout
 COPY welcome_responder ./welcome_responder
 COPY business_profile.md replies.yaml faq.md ./
 
-# Не от root. Папку data на сервере update.sh отдаёт пользователю 1000.
+# Не от root. Том с данными создаётся с владельцем bot (uid 1000).
 RUN useradd --uid 1000 --create-home bot && mkdir -p /app/data && chown bot:bot /app/data
 USER bot
 
-EXPOSE 8080
 CMD ["python", "-m", "welcome_responder"]

@@ -70,6 +70,27 @@ class InstagramClient:
         data = await self._req("POST", f"{comment_id}/replies", params={"message": text[:2200]})
         return data.get("id", "")
 
+    # --- чтение (опрос вместо вебхуков) ---
+    async def recent_media(self, ig_user_id: str, limit: int = 10) -> list[dict]:
+        data = await self._req("GET", f"{ig_user_id}/media",
+                               params={"fields": "id,comments_count,timestamp", "limit": str(limit)})
+        return data.get("data", [])
+
+    async def media_comments(self, media_id: str, limit: int = 50) -> list[dict]:
+        data = await self._req("GET", f"{media_id}/comments",
+                               params={"fields": "id,text,timestamp,username,from", "limit": str(limit)})
+        return data.get("data", [])
+
+    async def conversations(self, limit: int = 20) -> list[dict]:
+        data = await self._req("GET", f"{self.page_id}/conversations",
+                               params={"platform": "instagram", "fields": "id,updated_time", "limit": str(limit)})
+        return data.get("data", [])
+
+    async def conversation_messages(self, conversation_id: str, limit: int = 10) -> list[dict]:
+        data = await self._req("GET", conversation_id,
+                               params={"fields": f"messages.limit({limit}){{id,created_time,from,to,message,attachments}}"})
+        return (data.get("messages") or {}).get("data", [])
+
     async def username(self, user_id: str) -> str:
         try:
             data = await self._req("GET", user_id, params={"fields": "username"})

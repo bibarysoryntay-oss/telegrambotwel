@@ -17,6 +17,7 @@ from .brain import Brain
 from .config import ResponderSettings
 from .db import DB
 from .instagram import InstagramClient
+from .poller import InstagramPoller
 from .service import Buttons, Responder
 from .webhook import parse_events, verify_signature
 
@@ -107,7 +108,9 @@ class ManagerBot:
             f"Автоответы: {'включены' if r.enabled else 'выключены'}\n"
             f"Правил: {len(r.rules)}\n"
             f"Ответы Claude: {'да, ' + self.s.claude_model if r.brain else 'выключены'}\n"
-            f"Вебхук: {self.s.webhook_path} на порту {self.s.port}")
+            + (f"Instagram: вебхук {self.s.webhook_path}" if self.s.ig_mode == "webhook"
+               else f"Instagram: опрос каждые {self.s.poll_interval:g} с"
+               + (f", последний: {hb.read_text()[11:19]} UTC" if (hb := self.s.db_path.parent / "heartbeat").exists() else "")))
 
     async def cmd_cancel(self, update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         ctx.user_data.pop("reply_to", None)
@@ -216,22 +219,33 @@ async def run(s: ResponderSettings) -> None:
     bot.responder = responder
     bot.register()
 
-    runner = web.AppRunner(make_web_app(s, responder))
-    await runner.setup()
-    site = web.TCPSite(runner, s.host, s.port)
-
+    runner = None
+    poll_task = None
     async with bot.app:
         await bot.app.start()
-        await bot.app.updater.start_polling()
-        await site.start()
-        log.info("Вебхук слушает http://%s:%s%s · правил: %s · Claude: %s",
-                 s.host, s.port, s.webhook_path, len(responder.rules), "да" if brain else "нет")
+        await bot.app.updater.start_polling()   # Telegram: long polling, порт не нужен
+        if s.ig_mode == "webhook":
+            runner = web.AppRunner(make_web_app(s, responder))
+            await runner.setup()
+            await web.TCPSite(runner, s.host, s.port).start()
+            log.info("Instagram: вебхук http://%s:%s%s", s.host, s.port, s.webhook_path)
+        else:
+            poller = InstagramPoller(ig, db, responder, s.ig_user_id, s.poll_interval, bot.notify,
+                                     heartbeat=s.db_path.parent / "heartbeat")
+            poll_task = asyncio.create_task(poller.run())
+        log.info("Бот запущен · правил: %s · Claude: %s", len(responder.rules), "да" if brain else "нет")
         try:
-            await asyncio.Event().wait()
+            if poll_task:
+                await poll_task
+            else:
+                await asyncio.Event().wait()
         finally:
+            if poll_task:
+                poll_task.cancel()
             await bot.app.updater.stop()
             await bot.app.stop()
-            await runner.cleanup()
+            if runner:
+                await runner.cleanup()
             await ig.close()
 
 
@@ -239,11 +253,14 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     s = ResponderSettings()
-    missing = [n for n, v in [("RESPONDER_BOT_TOKEN", s.telegram_token), ("IG_PAGE_ACCESS_TOKEN", s.page_token),
-                              ("WEBHOOK_VERIFY_TOKEN", s.verify_token)] if not v]
+    need = [("RESPONDER_BOT_TOKEN", s.telegram_token), ("IG_PAGE_ACCESS_TOKEN", s.page_token),
+            ("IG_USER_ID", s.ig_user_id)]
+    if s.ig_mode == "webhook":
+        need.append(("WEBHOOK_VERIFY_TOKEN", s.verify_token))
+    missing = [n for n, v in need if not v]
     if missing:
         raise SystemExit("Не заданы в .env: " + ", ".join(missing))
-    if not s.app_secret:
+    if s.ig_mode == "webhook" and not s.app_secret:
         log.warning("META_APP_SECRET пуст — подпись вебхуков не проверяется. Не оставляйте так на сервере.")
     if not s.manager_chat_ids:
         log.warning("RESPONDER_CHAT_IDS пуст: уведомления менеджерам не будут приходить. Напишите боту /start, чтобы узнать ID.")

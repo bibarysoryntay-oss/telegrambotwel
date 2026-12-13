@@ -1,0 +1,38 @@
+# Автоответчик Instagram Welcome Travel — отдельно от CRM.
+# Установка:  docker compose -f /opt/wel-bot/docker-compose.yml up -d --build
+# Обновление: cd /opt/wel-bot && git pull && docker compose up -d --build
+# Логи:       docker compose -f /opt/wel-bot/docker-compose.yml logs --tail 50
+#
+# Telegram — long polling, Instagram — опрос API. Порты не открываются, к сети и базе CRM бот не подключается.
+name: wel-bot
+
+services:
+  bot:
+    build: .
+    image: wel-bot:latest
+    container_name: wel-bot
+    restart: unless-stopped
+    init: true
+    env_file: .env                     # токены только здесь (chmod 600, в git не попадает)
+    environment:
+      IG_MODE: polling
+    volumes:
+      - wel-bot-data:/app/data         # история диалогов (SQLite), переживает пересборку
+      - ./replies.yaml:/app/replies.yaml:ro   # тексты правятся без пересборки: потом /reload в Telegram
+      - ./faq.md:/app/faq.md:ro
+    mem_limit: 256m
+    cpus: 0.5
+    healthcheck:                       # healthy, если опрос Instagram прошёл успешно за последние 5 минут
+      test: ["CMD", "python", "-c", "import os,sys,time; f='/app/data/heartbeat'; sys.exit(0 if os.path.exists(f) and time.time()-os.path.getmtime(f) < 300 else 1)"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  wel-bot-data:

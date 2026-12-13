@@ -159,6 +159,8 @@ class Responder:
         await asyncio.sleep(self.echo_delay)
         if not ev.mid or self.db.is_seen(f"out:{ev.mid}") or not self.db.mark_seen(f"echo:{ev.mid}"):
             return
+        if ev.text and ev.text.strip() in {t.strip() for t in self.db.recent_outgoing(ev.user_id)}:
+            return  # это наш же ответ (бота или менеджера из Telegram)
         # Сообщение с нашего аккаунта, но не от бота — значит, ответил человек из приложения Instagram.
         self.db.add_message(ev.user_id, "dm", "manager", ev.text or "[вложение]")
         self.db.set_human(ev.user_id, self.s.human_pause_hours)

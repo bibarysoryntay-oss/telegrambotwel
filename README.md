@@ -128,21 +128,10 @@ pip install -r requirements-dev.txt && pytest
 ## Команды в Telegram
 `/rules` — список правил · `/reload` — перечитать `replies.yaml` и `faq.md` после правки (перезапуск не нужен) · `/off` / `/on` — выключить или включить автоответы · `/status` · `/cancel`
 
-## Настройка
-1. **Заполните `faq.md`**: адрес, телефоны, направления, условия оплаты, визы. Проверьте тексты в `replies.yaml` и впишите туда реальные контакты.
-2. **Telegram:** создайте второго бота в @BotFather → `RESPONDER_BOT_TOKEN`. Запустите автоответчик и напишите боту `/start`: он ответит ID чата. Впишите его в `RESPONDER_CHAT_IDS`. Можно добавить бота в группу менеджеров и указать ID группы.
-3. **Meta (то же приложение, что для разведки):**
-   - Instagram Welcome Travel должен быть профессиональным и привязан к странице Facebook. В приложении Instagram: *Настройки → Сообщения и ответы на истории → Инструменты для сообщений → Разрешить доступ к сообщениям* — включить.
-   - В приложении на developers.facebook.com добавьте продукт **Webhooks**, объект **Instagram**: Callback URL `https://ваш-домен/webhook`, Verify Token = `WEBHOOK_VERIFY_TOKEN`. Подпишитесь на поля **`messages`** и **`comments`**.
-   - Получите **токен страницы** с разрешениями `instagram_basic`, `instagram_manage_messages`, `instagram_manage_comments`, `pages_manage_metadata`, `pages_show_list`, `pages_read_engagement` → `IG_PAGE_ACCESS_TOKEN`. ID страницы → `IG_PAGE_ID`, `IG_USER_ID` — тот же, что для разведки. App Secret → `META_APP_SECRET`.
-   - Страницу нужно подписать на приложение (`POST /{IG_PAGE_ID}/subscribed_apps` в Graph API Explorer). Если вебхуки не приходят, сначала проверьте этот шаг.
-   - ⚠️ **Важно:** пока приложение в режиме разработки, вебхуки приходят только от людей с ролью в приложении, то есть подойдёт для теста с вашего второго аккаунта. Чтобы бот отвечал **настоящим клиентам**, нужно перевести приложение в режим Live и пройти **App Review** на расширенный доступ к `instagram_manage_messages` и `instagram_manage_comments` (обычно несколько дней, нужны видео работы и политика конфиденциальности). Точные требования меняются, сверяйтесь с документацией Meta.
-4. **Публичный HTTPS-адрес.** Meta шлёт вебхуки только на HTTPS. Подойдёт VPS с Caddy/nginx или PaaS с постоянным процессом (Render, Railway, Fly.io). Для быстрой проверки с компьютера: `cloudflared tunnel --url http://localhost:8080`.
+## Настройка и установка
+Бот работает **без вебхуков**: Telegram через long polling, Instagram через опрос API каждые `POLL_INTERVAL` секунд (по умолчанию 20). Домен, Caddy и открытые порты не нужны. Установка на сервер описана в **[DEPLOY.md](DEPLOY.md)**.
 
-```bash
-pip install -r requirements.txt
-python -m welcome_responder     # слушает :8080/webhook и Telegram
-```
+Режим вебхука (`IG_MODE=webhook`) оставлен как опция, но по умолчанию не используется.
 
 ## Ограничения Instagram
 - В директ можно писать только в течение **24 часов** после последнего сообщения клиента. Если окно закрыто, бот сообщит об ошибке; тогда ответьте из приложения Instagram.

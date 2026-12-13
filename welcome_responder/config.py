@@ -28,7 +28,11 @@ class ResponderSettings:
     verify_token: str = field(default_factory=lambda: _env("WEBHOOK_VERIFY_TOKEN"))
     graph_api_version: str = field(default_factory=lambda: _env("GRAPH_API_VERSION", "v24.0"))
 
-    # Веб-сервер для вебхуков
+    # Как получать события Instagram: polling (бот сам опрашивает API, порты не нужны) или webhook
+    ig_mode: str = field(default_factory=lambda: _env("IG_MODE", "polling").lower())
+    poll_interval: float = field(default_factory=lambda: float(_env("POLL_INTERVAL", "20")))
+
+    # Веб-сервер для вебхуков (только IG_MODE=webhook)
     host: str = field(default_factory=lambda: _env("WEBHOOK_HOST", "0.0.0.0"))
     port: int = field(default_factory=lambda: int(_env("PORT", "8080")))
     webhook_path: str = field(default_factory=lambda: _env("WEBHOOK_PATH", "/webhook"))

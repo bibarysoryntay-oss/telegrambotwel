@@ -133,6 +133,24 @@ class DB:
         with self.conn() as c:
             return c.execute("SELECT * FROM links WHERE id=?", (link_id,)).fetchone()
 
+    def recent_outgoing(self, user_id: str, hours: float = 24) -> list[str]:
+        since = iso(now() - timedelta(hours=hours))
+        with self.conn() as c:
+            rows = c.execute("SELECT text FROM messages WHERE user_id=? AND author IN ('bot','manager') AND at>?",
+                             (user_id, since)).fetchall()
+        return [r["text"] for r in rows]
+
+    # --- произвольные значения (состояние опроса) ---
+    def get_value(self, key: str) -> str | None:
+        with self.conn() as c:
+            r = c.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
+        return r["value"] if r else None
+
+    def set_value(self, key: str, value: str) -> None:
+        with self.conn() as c:
+            c.execute("INSERT INTO kv(key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                      (key, value))
+
     # --- общий выключатель ---
     def get_flag(self, key: str, default: bool = True) -> bool:
         with self.conn() as c:
