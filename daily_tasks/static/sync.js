@@ -177,7 +177,8 @@
     if (!started || sending || pending !== null) return;
     // Не перерисовываем, пока человек что-то печатает в списке или заметке.
     var el = document.activeElement;
-    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && !el.closest('#add')) return;
+    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && !el.closest('#add, #todo-add')) return;
+    if (document.querySelector('.drag-ghost')) return; // идёт перетаскивание
     api('GET')
       .then(function (r) {
         return r.ok ? r.json() : null;

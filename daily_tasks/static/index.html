@@ -535,6 +535,157 @@
         }
       }
 
+      /* ---------- Надо сделать ---------- */
+      form.todo-add {
+        grid-template-columns: 1fr auto;
+      }
+      @media (max-width: 479px) {
+        form.todo-add .text-row {
+          grid-column: auto;
+        }
+      }
+      .daypick {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        background: var(--bg);
+        padding: 6px 0 10px;
+        margin-bottom: 8px;
+      }
+      .daypick-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
+      }
+      .navbtn {
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--ink);
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        font-size: 20px;
+        line-height: 1;
+        cursor: pointer;
+      }
+      .navbtn:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+      .daystrip {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 5px;
+      }
+      .daychip {
+        border: 1px solid var(--line);
+        background: var(--surface);
+        border-radius: 12px;
+        padding: 7px 0 6px;
+        text-align: center;
+        cursor: pointer;
+        font: inherit;
+        color: var(--ink);
+        transition:
+          transform 0.12s ease,
+          background 0.12s ease;
+      }
+      .daychip .wd {
+        display: block;
+        font-size: 11.5px;
+        color: var(--muted);
+        font-weight: 600;
+      }
+      .daychip .dn {
+        display: block;
+        font-size: 18px;
+        font-weight: 700;
+        margin: 1px 0;
+      }
+      .daychip .cnt {
+        display: block;
+        font-size: 11px;
+        color: var(--muted);
+        min-height: 14px;
+      }
+      .daychip.today .dn {
+        color: var(--ring);
+      }
+      .daychip.sel {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: #fff;
+      }
+      .daychip.sel .wd,
+      .daychip.sel .cnt,
+      .daychip.sel.today .dn {
+        color: #fff;
+      }
+      .daychip.over,
+      .dropzone.over,
+      .card.over {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+        transform: scale(1.06);
+      }
+      .dropzone.over {
+        transform: none;
+        border-radius: 8px;
+        padding: 4px 8px;
+      }
+      .card.over {
+        transform: none;
+        background: #e6efeb;
+        color: inherit;
+      }
+      .daychip.over .wd,
+      .daychip.over .cnt {
+        color: #fff;
+      }
+      .daypick-hint {
+        font-size: 12.5px;
+        color: var(--muted);
+        text-align: center;
+        margin-top: 8px;
+      }
+      .task.draggable {
+        grid-template-columns: auto auto 1fr auto auto;
+        padding-left: 4px;
+      }
+      .grip {
+        width: 26px;
+        height: 36px;
+        display: grid;
+        place-items: center;
+        color: var(--muted);
+        font-size: 18px;
+        cursor: grab;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      .task.dragging {
+        opacity: 0.35;
+      }
+      .drag-ghost {
+        position: fixed;
+        z-index: 50;
+        pointer-events: none;
+        max-width: 220px;
+        padding: 8px 12px;
+        background: var(--ink);
+        color: #fff;
+        font-size: 14px;
+        font-weight: 600;
+        border-radius: 12px;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
       /* ---------- Привычки ---------- */
       .tabs {
         grid-template-columns: repeat(4, 1fr);
@@ -817,16 +968,18 @@
       }
 
       /* ---------- Питание ---------- */
+      /* Шесть вкладок — в два ряда по три. */
       .tabs {
-        grid-template-columns: repeat(5, 1fr);
+        grid-template-columns: repeat(3, 1fr);
       }
       .tabs button {
-        font-size: 11.5px;
-        letter-spacing: -0.02em;
+        font-size: 13.5px;
+        letter-spacing: -0.01em;
+        white-space: nowrap;
       }
       @media (max-width: 379px) {
         .tabs button {
-          font-size: 10.5px;
+          font-size: 12.5px;
         }
       }
       :root {
@@ -1171,6 +1324,9 @@
         <button type="button" role="tab" data-tab="day" aria-selected="true">
           Сегодня
         </button>
+        <button type="button" role="tab" data-tab="todo" aria-selected="false">
+          Надо сделать
+        </button>
         <button type="button" role="tab" data-tab="cal" aria-selected="false">
           Календарь
         </button>
@@ -1236,6 +1392,44 @@
         <div class="section" id="sec-later">
           <h2><span>Запланировано</span></h2>
           <div class="card"><ul class="tasks" id="list-later"></ul></div>
+        </div>
+      </section>
+
+      <!-- ===== Надо сделать (без даты) ===== -->
+      <section id="view-todo" hidden>
+        <form class="add todo-add" id="todo-add" autocomplete="off">
+          <div class="text-row">
+            <input
+              type="text"
+              id="todo-text"
+              placeholder="Что надо сделать…"
+              maxlength="300"
+              aria-label="Что надо сделать"
+            />
+          </div>
+          <button class="btn" type="submit">Добавить</button>
+        </form>
+
+        <div class="daypick" id="todo-days-sec">
+          <div class="daypick-head">
+            <button type="button" class="navbtn" id="todo-prev" aria-label="Предыдущая неделя">‹</button>
+            <b id="todo-week-title"></b>
+            <button type="button" class="navbtn" id="todo-next" aria-label="Следующая неделя">›</button>
+          </div>
+          <div class="daystrip" id="todo-days"></div>
+          <div class="daypick-hint">Перетащите задачу за ⠿ на день или нажмите 📅</div>
+        </div>
+
+        <div class="section">
+          <h2><span id="todo-day-title"></span><span id="todo-day-count"></span></h2>
+          <div class="card"><ul class="tasks" id="todo-day-list"></ul></div>
+        </div>
+
+        <div class="section">
+          <h2 class="dropzone" data-drop="none">
+            <span>Надо сделать — без даты</span><span id="todo-count"></span>
+          </h2>
+          <div class="card" data-drop="none"><ul class="tasks" id="todo-list"></ul></div>
         </div>
       </section>
 
@@ -2951,17 +3145,198 @@
         var doneCount = state.tasks.filter((x) => x.done).length;
         document.querySelector('[data-tab="done"]').textContent =
           'Сделано' + (doneCount ? ' · ' + doneCount : '');
+        var todoCount = state.tasks.filter((x) => !x.done && !x.date).length;
+        document.querySelector('[data-tab="todo"]').textContent =
+          'Надо сделать' + (todoCount ? ' · ' + todoCount : '');
       }
+      // ---------- Вкладка «Надо сделать» ----------
+      // Задачи без даты (date: null). Их можно перетащить на день недели
+      // или выбрать дату значком 📅; задачи дня можно вернуть в «без даты».
+      var todoWeek = null;
+      var todoDay = null;
+      function backlog() {
+        return state.tasks
+          .filter((x) => !x.done && !x.date)
+          .sort((a, b) => a.created - b.created);
+      }
+      function openOn(d) {
+        var t = today();
+        return state.tasks
+          .filter((x) => !x.done && x.date && (d === t ? x.date <= t : x.date === d))
+          .sort((a, b) =>
+            a.date < b.date ? -1 : a.date > b.date ? 1 : a.created - b.created,
+          );
+      }
+      function moveTask(task, target) {
+        if (target === 'none') {
+          if (!task.date) return;
+          task.date = null;
+          save();
+          renderAll();
+          showToast('Убрано в «Надо сделать»');
+          return;
+        }
+        if (task.date === target) return;
+        task.date = target < today() ? today() : target;
+        save();
+        renderAll();
+        showToast('Запланировано на ' + relative(task.date).toLowerCase());
+      }
+      // Перетаскивание пальцем или мышью за значок ⠿ (работает и на телефоне).
+      function makeDraggable(li, task) {
+        li.classList.add('draggable');
+        var grip = document.createElement('span');
+        grip.className = 'grip';
+        grip.textContent = '⠿';
+        grip.setAttribute('aria-hidden', 'true');
+        li.insertBefore(grip, li.firstChild);
+        grip.addEventListener('pointerdown', function (e) {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          e.preventDefault();
+          var tg = window.Telegram && window.Telegram.WebApp;
+          try {
+            tg && tg.disableVerticalSwipes && tg.disableVerticalSwipes();
+          } catch (err) {}
+          // Небольшая плашка с текстом над пальцем — чтобы было видно дни под ней.
+          var ghost = document.createElement('div');
+          ghost.className = 'drag-ghost';
+          ghost.textContent = task.text;
+          document.body.appendChild(ghost);
+          function place(x, y) {
+            var w = ghost.offsetWidth;
+            var left = Math.max(8, Math.min(window.innerWidth - w - 8, x - w / 2));
+            ghost.style.left = left + 'px';
+            ghost.style.top = Math.max(8, y - 64) + 'px';
+          }
+          place(e.clientX, e.clientY);
+          li.classList.add('dragging');
+          var over = null;
+          var lastY = e.clientY;
+          var scroller = null;
+          try {
+            grip.setPointerCapture(e.pointerId);
+          } catch (err) {}
+          function target(x, y) {
+            var el = document.elementFromPoint(x, y);
+            return el && el.closest('[data-drop]');
+          }
+          function autoscroll() {
+            if (lastY < 70) window.scrollBy(0, -10);
+            else if (lastY > window.innerHeight - 70) window.scrollBy(0, 10);
+          }
+          function move(ev) {
+            lastY = ev.clientY;
+            place(ev.clientX, ev.clientY);
+            var tgt = target(ev.clientX, ev.clientY);
+            if (tgt && tgt.dataset.drop === 'none' && !task.date) tgt = null;
+            if (tgt !== over) {
+              if (over) over.classList.remove('over');
+              over = tgt;
+              if (over) {
+                over.classList.add('over');
+                try {
+                  tg && tg.HapticFeedback && tg.HapticFeedback.selectionChanged();
+                } catch (err) {}
+              }
+            }
+          }
+          function end(ev) {
+            grip.removeEventListener('pointermove', move);
+            grip.removeEventListener('pointerup', end);
+            grip.removeEventListener('pointercancel', end);
+            clearInterval(scroller);
+            ghost.remove();
+            li.classList.remove('dragging');
+            if (over) over.classList.remove('over');
+            try {
+              tg && tg.enableVerticalSwipes && tg.enableVerticalSwipes();
+            } catch (err) {}
+            if (over && ev.type === 'pointerup') moveTask(task, over.dataset.drop);
+          }
+          scroller = setInterval(autoscroll, 16);
+          grip.addEventListener('pointermove', move);
+          grip.addEventListener('pointerup', end);
+          grip.addEventListener('pointercancel', end);
+        });
+      }
+      function renderTodo() {
+        var t = today();
+        if (!todoWeek || todoWeek < t) todoWeek = t;
+        if (!todoDay || todoDay < t) todoDay = t;
+        var we = addDays(todoWeek, 6);
+        document.getElementById('todo-week-title').textContent =
+          parse(todoWeek).getDate() +
+          (todoWeek.slice(5, 7) === we.slice(5, 7) ? '' : ' ' + human(todoWeek).split(' ')[1]) +
+          '–' +
+          human(we);
+        document.getElementById('todo-prev').disabled = todoWeek <= t;
+        var strip = document.getElementById('todo-days');
+        strip.textContent = '';
+        for (var i = 0; i < 7; i++) {
+          (function (d) {
+            var n = openOn(d).length;
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'daychip' + (d === t ? ' today' : '') + (d === todoDay ? ' sel' : '');
+            b.dataset.drop = d;
+            var wd = WD[(parse(d).getDay() + 6) % 7];
+            b.innerHTML = '<span class="wd"></span><span class="dn"></span><span class="cnt"></span>';
+            b.querySelector('.wd').textContent = d === t ? 'Сег' : wd;
+            b.querySelector('.dn').textContent = parse(d).getDate();
+            b.querySelector('.cnt').textContent = n ? n + ' ' + plural(n, 'дело', 'дела', 'дел') : '';
+            b.setAttribute('aria-label', human(d) + (n ? ', ' + n : ''));
+            b.addEventListener('click', function () {
+              todoDay = d;
+              renderTodo();
+            });
+            strip.appendChild(b);
+          })(addDays(todoWeek, i));
+        }
+
+        var dayItems = openOn(todoDay);
+        document.getElementById('todo-day-title').textContent =
+          relative(todoDay) + (todoDay === t || todoDay === addDays(t, 1) ? ', ' + human(todoDay) : '');
+        document.getElementById('todo-day-count').textContent = dayItems.length
+          ? dayItems.length + ' ' + plural(dayItems.length, 'дело', 'дела', 'дел')
+          : '';
+        var dl = document.getElementById('todo-day-list');
+        fill(
+          dl,
+          dayItems.map(function (x) {
+            return x.date < t
+              ? { task: x, meta: 'Перенесено с ' + human(x.date), late: true }
+              : { task: x };
+          }),
+          'На этот день ничего нет — перетащите сюда задачу',
+        );
+        Array.prototype.forEach.call(dl.querySelectorAll('li.task'), function (li, i) {
+          makeDraggable(li, dayItems[i]);
+        });
+
+        var items = backlog();
+        document.getElementById('todo-count').textContent = items.length || '';
+        var ul = document.getElementById('todo-list');
+        fill(
+          ul,
+          items.map((x) => ({ task: x })),
+          'Пусто. Запишите сюда дела, для которых ещё нет дня.',
+        );
+        Array.prototype.forEach.call(ul.querySelectorAll('li.task'), function (li, i) {
+          makeDraggable(li, items[i]);
+        });
+      }
+
       function renderAll() {
         freeze();
         renderHeader();
-        ['day', 'cal', 'hab', 'food', 'done'].forEach(function (k) {
+        ['day', 'todo', 'cal', 'hab', 'food', 'done'].forEach(function (k) {
           document.getElementById('view-' + k).hidden = tab !== k;
         });
         document.querySelectorAll('[data-tab]').forEach(function (b) {
           b.setAttribute('aria-selected', String(b.dataset.tab === tab));
         });
         if (tab === 'day') renderDay();
+        if (tab === 'todo') renderTodo();
         if (tab === 'cal') renderCal();
         if (tab === 'hab') renderHabits();
         if (tab === 'food') renderFood();
@@ -3091,6 +3466,38 @@
         input.focus();
       });
 
+      document.getElementById('todo-add').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var input = document.getElementById('todo-text');
+        var text = input.value.trim();
+        if (!text) {
+          input.focus();
+          return;
+        }
+        state.tasks.push({
+          id: uid(),
+          text: text.slice(0, 300),
+          date: null,
+          done: false,
+          doneDay: null,
+          created: Date.now(),
+        });
+        save();
+        input.value = '';
+        renderAll();
+        input.focus();
+      });
+      document.getElementById('todo-prev').addEventListener('click', function () {
+        todoWeek = addDays(todoWeek, -7);
+        if (todoWeek < today()) todoWeek = today();
+        renderTodo();
+      });
+      document.getElementById('todo-next').addEventListener('click', function () {
+        todoWeek = addDays(todoWeek, 7);
+        todoDay = todoWeek;
+        renderTodo();
+      });
+
       ['new-daily', 'new-monthly'].forEach(function (id, i, ids) {
         document.getElementById(id).addEventListener('change', function (e) {
           if (e.target.checked) document.getElementById(ids[1 - i]).checked = false;
@@ -3100,6 +3507,10 @@
       document.querySelectorAll('[data-tab]').forEach(function (b) {
         b.addEventListener('click', function () {
           tab = b.dataset.tab;
+          if (tab === 'todo') {
+            todoWeek = today();
+            todoDay = today();
+          }
           if (tab === 'cal') selectedDay = today();
           if (tab === 'hab') {
             habMonth = monthStart(today());

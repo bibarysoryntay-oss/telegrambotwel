@@ -41,13 +41,21 @@ def _find(state: dict[str, Any], task_id: str) -> dict[str, Any] | None:
 def today_tasks(state: dict[str, Any], today: date) -> list[Task]:
     """Как во вкладке «Сегодня»: невыполненные (включая перенесённые), затем сделанные сегодня."""
     t = today.isoformat()
+    # date = None — задача из «Надо сделать» (без дня), в списке дня её нет.
     open_ = sorted(
-        (x for x in state["tasks"] if not x.get("done") and x.get("date", t) <= t),
-        key=lambda x: (x.get("date", t), x.get("created", 0)),
+        (x for x in state["tasks"] if not x.get("done") and x.get("date") and x["date"] <= t),
+        key=lambda x: (x["date"], x.get("created", 0)),
     )
     done = [x for x in state["tasks"] if x.get("done") and x.get("doneDay") == t]
-    return [Task(x["id"], x["text"], bool(x.get("done")), x.get("date", t) < t, x.get("repeat") == "monthly")
+    return [Task(x["id"], x["text"], bool(x.get("done")), (x.get("date") or t) < t, x.get("repeat") == "monthly")
             for x in open_ + done]
+
+
+def backlog_tasks(state: dict[str, Any]) -> list[Task]:
+    """«Надо сделать»: невыполненные задачи без даты."""
+    items = sorted((x for x in state["tasks"] if not x.get("done") and not x.get("date")),
+                   key=lambda x: x.get("created", 0))
+    return [Task(x["id"], x["text"], False, False) for x in items]
 
 
 def day_tasks(state: dict[str, Any], day: date) -> list[Task]:
@@ -64,7 +72,7 @@ def add(state: dict[str, Any], texts: list[str], day: date) -> list[str]:
     return add_items(state, [(t, day) for t in texts])
 
 
-def add_items(state: dict[str, Any], items: list[tuple[str, date]], monthly: list[bool] | None = None) -> list[str]:
+def add_items(state: dict[str, Any], items: list[tuple[str, date | None]], monthly: list[bool] | None = None) -> list[str]:
     """Добавляет задачи [(текст, дата)] и возвращает их id. monthly[i] — повторять каждый месяц."""
     now = int(time.time() * 1000)
     ids = []
@@ -73,12 +81,12 @@ def add_items(state: dict[str, Any], items: list[tuple[str, date]], monthly: lis
         task = {
             "id": task_id,
             "text": text[:300],
-            "date": day.isoformat(),
+            "date": day.isoformat() if day else None,
             "done": False,
             "doneDay": None,
             "created": now + i,
         }
-        if monthly and monthly[i]:
+        if monthly and monthly[i] and day:
             task["repeat"] = "monthly"
             task["repeatDay"] = day.day
         state["tasks"].append(task)
@@ -98,7 +106,7 @@ def set_done(state: dict[str, Any], task_id: str, done: bool, today: date) -> bo
         return False
     t["done"] = done
     t["doneDay"] = today.isoformat() if done else None
-    if t.get("repeat") == "monthly":  # те же правила, что в приложении
+    if t.get("repeat") == "monthly" and t.get("date"):  # те же правила, что в приложении
         day = t.get("repeatDay") or date.fromisoformat(t["date"]).day
         if done and not t.get("nextId"):
             nxt = next_monthly(date.fromisoformat(t["date"]), day)

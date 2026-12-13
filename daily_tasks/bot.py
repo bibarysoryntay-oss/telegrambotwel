@@ -46,6 +46,7 @@ HELP = """<b>📝 Ежедневные задачи</b>
 
 /today — задачи на сегодня
 /tomorrow текст — добавить задачу на завтра
+/later текст — в «Надо сделать» (без даты); просто /later — показать список
 /done номер — отметить выполненной
 /del номер — удалить задачу
 /stats — статистика за неделю
@@ -57,6 +58,7 @@ COMMANDS = [
     ("today", "Задачи на сегодня"),
     ("app", "Открыть приложение"),
     ("tomorrow", "Добавить задачу на завтра"),
+    ("later", "Надо сделать — без даты"),
     ("done", "Отметить выполненной (номер)"),
     ("del", "Удалить задачу (номер)"),
     ("stats", "Статистика за неделю"),
@@ -179,6 +181,21 @@ class TasksBot:
         await update.effective_message.reply_text(
             prefix + task_list_text(items, tomorrow, title="Задачи на завтра,"), parse_mode=ParseMode.HTML
         )
+
+    async def cmd_later(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        if (chat_id := await self.guard(update)) is None:
+            return
+        texts = parse_tasks(update.effective_message.text.partition(" ")[2])
+        with self.store.edit(chat_id) as state:
+            if texts:
+                T.add_items(state, [(t, None) for t in texts])
+            items = T.backlog_tasks(state)
+        lines = [f"➕ В «Надо сделать»: {len(texts)}", ""] if texts else []
+        lines.append("<b>Надо сделать — без даты</b>")
+        lines += [f"▫️ {i}. {escape(t.text)}" for i, t in enumerate(items, 1)] or ["Пусто. Добавить: /later текст"]
+        if self.s.webapp_url:
+            lines += ["", "Назначить день — в приложении: вкладка «Надо сделать», перетащите задачу на день."]
+        await update.effective_message.reply_text("\n".join(lines), parse_mode=ParseMode.HTML)
 
     async def _by_number(self, update: Update, context: ContextTypes.DEFAULT_TYPE, chat_id: int):
         state, _ = self.store.get(chat_id)
@@ -407,7 +424,7 @@ class TasksBot:
         )
         for name, fn in [
             ("start", self.cmd_start), ("help", self.cmd_help), ("today", self.cmd_today),
-            ("app", self.cmd_app), ("tomorrow", self.cmd_tomorrow), ("done", self.cmd_done),
+            ("app", self.cmd_app), ("tomorrow", self.cmd_tomorrow), ("later", self.cmd_later), ("done", self.cmd_done),
             ("del", self.cmd_del), ("stats", self.cmd_stats), ("reminders", self.cmd_reminders),
         ]:
             app.add_handler(CommandHandler(name, fn))

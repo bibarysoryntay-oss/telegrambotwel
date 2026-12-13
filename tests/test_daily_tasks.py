@@ -162,3 +162,15 @@ def test_monthly_task_comes_back_next_month():
     assert [t["date"] for t in state["tasks"]] == ["2026-01-31", "2026-02-28"]
     assert T.next_monthly(date(2026, 12, 5), 5) == date(2027, 1, 5)
     assert T.day_tasks(state, date(2026, 2, 28))[0].monthly
+
+
+def test_backlog_tasks_without_date():
+    state = {"tasks": []}
+    (bid,) = T.add_items(state, [("Когда-нибудь", None)])
+    T.add(state, ["Сегодня"], TODAY)
+    assert [t.text for t in T.today_tasks(state, TODAY)] == ["Сегодня"]  # без даты — не в списке дня
+    assert [t.text for t in T.backlog_tasks(state)] == ["Когда-нибудь"]
+    assert T.move(state, bid, date(2026, 11, 27))
+    assert T.backlog_tasks(state) == [] and T.day_tasks(state, date(2026, 11, 27))[0].text == "Когда-нибудь"
+    T.set_done(state, bid, True, TODAY)
+    assert [t.text for t in T.today_tasks(state, TODAY)][-1] == "Когда-нибудь"
