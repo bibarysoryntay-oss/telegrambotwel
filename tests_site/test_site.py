@@ -529,7 +529,8 @@ def test_railway_needs_volume(tmp_path, monkeypatch):
 
     monkeypatch.setenv("RAILWAY_ENVIRONMENT", "production")
     monkeypatch.delenv("RAILWAY_VOLUME_MOUNT_PATH", raising=False)
-    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    for name in ("DATABASE_PATH", "APP_URL", "TRUST_PROXY"):
+        monkeypatch.delenv(name, raising=False)
     with pytest.raises(SystemExit):
         config.load()
     monkeypatch.setenv("RAILWAY_VOLUME_MOUNT_PATH", str(tmp_path))

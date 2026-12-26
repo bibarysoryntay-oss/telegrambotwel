@@ -3,6 +3,21 @@
 Задачи, привычки и питание. Свой вход, свои уведомления, с Telegram не связан.
 Один процесс на Python (aiohttp) и один файл SQLite.
 
+## Запуск на своём сервере
+
+Рядом с CRM, которая уже отдаёт адрес сайта через свой Caddy (её `deploy/README.md`):
+
+```
+git clone -b claude/my-tasks-site https://github.com/bibarysoryntay-oss/telegrambotwel.git /opt/my-tasks
+cd /opt/my-tasks
+echo 'APP_URL=https://tasks.ваш-домен' > tasks_site/.env && chmod 600 tasks_site/.env
+docker compose -f tasks_site/compose.yml up -d --build
+```
+
+Открыть адрес и сразу зарегистрироваться: аккаунт получает только первый.
+Ключи дописываются в `tasks_site/.env`, потом та же последняя команда.
+Обновление: `git pull` и та же последняя команда. Данные — в томе `my-tasks_data`.
+
 ## Запуск на Railway
 
 1. **New Project → Deploy from GitHub repo →** `telegrambotwel`. Это новый проект, бот остаётся в своём.
@@ -12,7 +27,7 @@
 5. **Variables**: добавить `PORT` = `8080` и `APP_URL` = адрес из шага 4 вместе с `https://`. Нажать **Deploy**.
 6. Открыть адрес и сразу зарегистрироваться: аккаунт получает только первый, потом регистрация закрыта.
 
-Больше ничего не обязательно. Ключи ниже вписываются только в **Variables**.
+Больше ничего не обязательно. Ключи ниже вписываются только в **Variables** (на своём сервере — в `tasks_site/.env`).
 
 ## Переменные
 
@@ -33,7 +48,8 @@
 
 - Копия базы раз в сутки: `/data/backups`, последние 14. Она на том же диске, поэтому иногда
   скачивайте данные в настройках сайта.
-- Забыли пароль, а писем нет: в консоли сервиса `python -m tasks_site password EMAIL`.
+- Забыли пароль, а писем нет: в консоли сервиса `python -m tasks_site password EMAIL`
+  (на своём сервере — `docker exec -it my-tasks python -m tasks_site password EMAIL`).
 
 ## Проверка
 

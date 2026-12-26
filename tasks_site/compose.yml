@@ -1,0 +1,68 @@
+# Запуск на своём сервере рядом с CRM. Наружу порт не открыт: сеть my-tasks
+# создаёт compose CRM, сайт из интернета отдаёт её Caddy.
+#
+#   echo 'APP_URL=https://tasks.ваш-домен' > tasks_site/.env
+#   docker compose -f tasks_site/compose.yml up -d --build
+name: my-tasks
+
+services:
+  site:
+    build:
+      context: ..
+      dockerfile: tasks_site/Dockerfile
+    container_name: my-tasks
+    restart: unless-stopped
+    environment:
+      APP_URL: ${APP_URL:?нужен APP_URL в tasks_site/.env}
+      PORT: '8080'
+      DATABASE_PATH: /data/app.db
+      # Caddy CRM ставит в X-Forwarded-For настоящий адрес посетителя.
+      TRUST_PROXY: 'true'
+      ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
+      DEFAULT_TIMEZONE: ${DEFAULT_TIMEZONE:-Asia/Almaty}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      SMTP_URL: ${SMTP_URL:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    volumes:
+      - data:/data
+    networks: [edge]
+    # Сосед CRM не должен ни съесть её память, ни получить лишние права.
+    cpus: 0.5
+    mem_limit: 256m
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add: # только чтобы при запуске отдать диск и перестать быть root
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
+    healthcheck:
+      test: ['CMD', 'python', '-c', "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: '5m'
+        max-file: '3'
+
+networks:
+  edge:
+    external: true
+    name: my-tasks
+
+volumes:
+  data:
