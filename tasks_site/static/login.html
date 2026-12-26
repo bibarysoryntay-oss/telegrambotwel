@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Мои задачи</title>
+    <meta name="theme-color" content="#f4f1ec" />
+    <meta name="color-scheme" content="light only" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Мои задачи" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/static/icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/static/app.css" />
+  </head>
+  <body>
+    <main class="app auth">
+      <h1>Мои задачи</h1>
+      <p class="lead" id="lead">Задачи, привычки и питание в одном месте</p>
+      <div class="card pad">
+        <form id="form" hidden>
+          <label class="field" id="f-name">Имя<input type="text" id="name" maxlength="60" autocomplete="name" /></label>
+          <label class="field" id="f-email">Email<input type="email" id="email" autocomplete="username" inputmode="email" /></label>
+          <label class="field" id="f-password"><span id="password-label">Пароль</span><input type="password" id="password" maxlength="200" /></label>
+          <button class="btn" type="submit" id="submit">Войти</button>
+        </form>
+        <div class="msg" id="msg" role="status"></div>
+      </div>
+      <div id="google-box" hidden>
+        <a class="btn ghost" id="google" href="/api/auth/google">Войти через Google</a>
+      </div>
+      <div class="links">
+        <button type="button" id="to-login" hidden>Войти</button>
+        <button type="button" id="to-register" hidden>Зарегистрироваться</button>
+        <button type="button" id="to-forgot" hidden>Забыли пароль?</button>
+      </div>
+    </main>
+    <script src="/static/api.js"></script>
+    <script src="/static/login.js"></script>
+  </body>
+</html>

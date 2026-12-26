@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Мои задачи</title>
+    <meta name="theme-color" content="#f4f1ec" />
+    <meta name="color-scheme" content="light only" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Мои задачи" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/static/icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/static/app.css" />
+  </head>
+  <body class="loading">
+    <main class="app">
+      <header>
+        <div>
+          <div class="date" id="today-label"></div>
+          <h1>Мои задачи</h1>
+          <div class="today-sub" id="today-sub"></div>
+        </div>
+        <div class="head-right">
+          <div class="today-ring" id="today-ring" aria-hidden="true"></div>
+          <button type="button" class="gear" id="open-settings" aria-label="Настройки" title="Настройки"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.9 2.9l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.9-2.9l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.9-2.9l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.9 2.9l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.6 1z"/></svg></button>
+        </div>
+      </header>
+
+      <div class="offline" id="offline" role="status" hidden>Нет связи с сервером. Изменения не потеряются: отправлю, когда связь появится.</div>
+
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="day" aria-selected="true">
+          Сегодня
+        </button>
+        <button type="button" role="tab" data-tab="todo" aria-selected="false">
+          Надо сделать
+        </button>
+        <button type="button" role="tab" data-tab="cal" aria-selected="false">
+          Календарь
+        </button>
+        <button type="button" role="tab" data-tab="hab" aria-selected="false">
+          Привычки
+        </button>
+        <button type="button" role="tab" data-tab="food" aria-selected="false">
+          Питание
+        </button>
+        <button type="button" role="tab" data-tab="done" aria-selected="false">
+          Сделано
+        </button>
+      </div>
+
+      <!-- ===== Сегодня ===== -->
+      <section id="view-day">
+        <form class="add" id="add" autocomplete="off">
+          <div class="text-row">
+            <input
+              type="text"
+              id="new-text"
+              placeholder="Новая задача…"
+              maxlength="300"
+              aria-label="Новая задача"
+            />
+            <button type="button" class="mic" id="mic" aria-label="Надиктовать задачу" title="Надиктовать задачу">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+            </button>
+          </div>
+          <input type="date" id="new-date" aria-label="На какой день" />
+          <button class="btn" type="submit">Добавить</button>
+          <label class="repeat">
+            <input type="checkbox" id="new-daily" />
+            <span>Привычка — каждый день</span>
+          </label>
+          <label class="repeat">
+            <input type="checkbox" id="new-monthly" />
+            <span>Каждый месяц — в это же число</span>
+          </label>
+        </form>
+
+        <div class="section">
+          <h2><span>Задачи на сегодня</span><span id="today-count"></span></h2>
+          <div class="card"><ul class="tasks" id="list-today"></ul></div>
+        </div>
+        <div class="section" id="sec-habits">
+          <h2><span>Привычки</span><span id="week-label"></span></h2>
+          <div class="card" id="habit-list"></div>
+        </div>
+        <div class="section" id="sec-food">
+          <h2><span>Питание</span><span>сегодня</span></h2>
+          <div class="card" id="food-today"></div>
+        </div>
+
+        <div class="section" id="sec-tomorrow">
+          <h2><span>Завтра</span></h2>
+          <div class="card soon">
+            <div class="lead">Напоминание: завтра нужно сделать</div>
+            <ul class="tasks" id="list-tomorrow"></ul>
+          </div>
+        </div>
+
+        <div class="section" id="sec-later">
+          <h2><span>Запланировано</span></h2>
+          <div class="card"><ul class="tasks" id="list-later"></ul></div>
+        </div>
+      </section>
+
+      <!-- ===== Надо сделать (без даты) ===== -->
+      <section id="view-todo" hidden>
+        <form class="add todo-add" id="todo-add" autocomplete="off">
+          <div class="text-row">
+            <input
+              type="text"
+              id="todo-text"
+              placeholder="Что надо сделать…"
+              maxlength="300"
+              aria-label="Что надо сделать"
+            />
+          </div>
+          <button class="btn" type="submit">Добавить</button>
+        </form>
+
+        <div class="daypick" id="todo-days-sec">
+          <div class="daypick-head">
+            <button type="button" class="navbtn" id="todo-prev" aria-label="Предыдущая неделя">‹</button>
+            <b id="todo-week-title"></b>
+            <button type="button" class="navbtn" id="todo-next" aria-label="Следующая неделя">›</button>
+          </div>
+          <div class="daystrip" id="todo-days"></div>
+          <div class="daypick-hint">Перетащите задачу за ⠿ на день или нажмите 📅</div>
+        </div>
+
+        <div class="section">
+          <h2><span id="todo-day-title"></span><span id="todo-day-count"></span></h2>
+          <div class="card"><ul class="tasks" id="todo-day-list"></ul></div>
+        </div>
+
+        <div class="section">
+          <h2 class="dropzone" data-drop="none">
+            <span>Надо сделать — без даты</span><span id="todo-count"></span>
+          </h2>
+          <div class="card" data-drop="none"><ul class="tasks" id="todo-list"></ul></div>
+        </div>
+      </section>
+
+      <!-- ===== Календарь задач ===== -->
+      <section id="view-cal" hidden>
+        <div class="detail" id="detail">
+          <div class="card">
+            <div class="detail-head" id="detail-head"></div>
+            <ul class="tasks" id="detail-list"></ul>
+          </div>
+        </div>
+        <div id="months"></div>
+      </section>
+
+      <!-- ===== Привычки ===== -->
+      <section id="view-hab" hidden>
+        <div class="section">
+          <h2><span>Итоги месяца</span><span id="hab-month-label"></span></h2>
+          <div class="card stats" id="hab-stats"></div>
+        </div>
+        <div class="section">
+          <h2><span>Новая привычка</span></h2>
+          <form class="card habit-form" id="habit-add" autocomplete="off">
+            <label>Название<input type="text" id="habit-name" maxlength="60" placeholder="Например: Спорт" /></label>
+            <div class="choice" role="group" aria-label="Как часто">
+              <button type="button" id="habit-daily" aria-pressed="true">Каждый день</button>
+              <button type="button" id="habit-weekly" aria-pressed="false">Несколько раз в неделю</button>
+            </div>
+            <div id="habit-weekly-fields" hidden>
+              <div class="habit-form" style="padding: 0">
+                <div class="stepper">
+                  <button type="button" id="habit-less" aria-label="Меньше">−</button>
+                  <b id="habit-goal">5</b>
+                  <button type="button" id="habit-more" aria-label="Больше">+</button>
+                  <span id="habit-goal-label">раз в неделю</span>
+                </div>
+                <label>Варианты через запятую, если их несколько<input type="text" id="habit-options" maxlength="200" placeholder="Тренировка, Ходьба" /></label>
+              </div>
+            </div>
+            <button class="btn" type="submit">Добавить привычку</button>
+          </form>
+        </div>
+        <div class="card hcal">
+          <div class="monthnav">
+            <button type="button" id="hab-prev" aria-label="Предыдущий месяц">‹</button>
+            <h3 id="hab-title"></h3>
+            <button type="button" id="hab-next" aria-label="Следующий месяц">›</button>
+          </div>
+          <div class="grid7" id="hab-grid"></div>
+          <div class="legend" id="hab-legend"></div>
+        </div>
+        <div class="section" style="margin-top: 16px">
+          <div class="card hdetail" id="hab-detail"></div>
+        </div>
+      </section>
+
+      <!-- ===== Питание ===== -->
+      <section id="view-food" hidden>
+        <div class="section">
+          <h2><span>Неделя</span></h2>
+          <div class="card food">
+            <div class="fnav">
+              <button type="button" id="food-week-prev" aria-label="Предыдущая неделя">
+                ‹
+              </button>
+              <b id="food-week-title"></b>
+              <button type="button" id="food-week-next" aria-label="Следующая неделя">
+                ›
+              </button>
+            </div>
+            <div class="fweek" id="food-week"></div>
+            <div class="flegend">
+              <span><i style="background: var(--good)"></i>хорошо</span>
+              <span><i style="background: var(--mid)"></i>немного</span>
+              <span><i style="background: var(--bad)"></i>перебор / неполезно</span>
+              <span>З О У П — завтрак, обед, ужин, перекус</span>
+            </div>
+          </div>
+        </div>
+        <div class="section">
+          <h2><span>День</span><span>нажмите на день в таблице</span></h2>
+          <div class="card fdetail" id="food-detail"></div>
+        </div>
+        <div class="section">
+          <h2><span>Итоги месяца</span></h2>
+          <div class="card food">
+            <div class="fnav">
+              <button type="button" id="food-month-prev" aria-label="Предыдущий месяц">
+                ‹
+              </button>
+              <b id="food-month-title"></b>
+              <button type="button" id="food-month-next" aria-label="Следующий месяц">
+                ›
+              </button>
+            </div>
+            <div class="fstats" id="food-stats"></div>
+            <div class="insight" id="food-insight" hidden></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Сделано ===== -->
+      <section id="view-done" hidden>
+        <div class="done-total">
+          <b id="done-total">0</b><span id="done-total-label">дел завершено</span>
+        </div>
+        <div id="done-groups"></div>
+      </section>
+
+      <footer>Данные хранятся на сервере и одинаковы на всех устройствах.</footer>
+    </main>
+
+    <div class="toast" id="toast" hidden>
+      <span id="toast-text"></span>
+      <button type="button" id="undo">Вернуть</button>
+    </div>
+
+    <dialog class="settings" id="settings" aria-labelledby="settings-title">
+      <div class="settings-in">
+        <div class="settings-head">
+          <h2 id="settings-title">Настройки</h2>
+          <button type="button" class="gear" id="close-settings" aria-label="Закрыть">✕</button>
+        </div>
+
+        <form class="set" id="set-profile">
+          <h3>Профиль</h3>
+          <label class="field">Имя<input type="text" id="set-name" maxlength="60" autocomplete="name" /></label>
+          <p>Email: <span id="set-email"></span></p>
+          <label class="field">Часовой пояс<select id="set-tz"></select></label>
+          <p class="note" id="tz-note" hidden></p>
+          <button class="btn" type="submit">Сохранить</button>
+          <div class="msg" role="status"></div>
+        </form>
+
+        <form class="set" id="set-remind">
+          <h3>Напоминания</h3>
+          <label class="switch"><span>Уведомления на этом устройстве</span><input type="checkbox" id="set-push" /></label>
+          <p class="note" id="push-note" hidden></p>
+          <label class="switch"><span>Письма на email</span><input type="checkbox" id="set-mail" /></label>
+          <p id="mail-note" hidden></p>
+          <div class="two">
+            <label class="field">Утром<input type="time" id="set-morning" required /></label>
+            <label class="field">Вечером<input type="time" id="set-evening" required /></label>
+          </div>
+          <button class="btn" type="submit">Сохранить время</button>
+          <button class="btn ghost" type="button" id="push-test" hidden>Прислать пробное уведомление</button>
+          <div class="msg" role="status"></div>
+        </form>
+
+        <div class="set" id="set-data">
+          <h3>Данные</h3>
+          <a class="btn ghost" id="export" href="/api/export" download>Скачать все данные</a>
+          <label class="field">Загрузить из файла<input type="file" id="import-file" accept=".json,application/json" /></label>
+          <div id="import-choice" hidden>
+            <p id="import-info"></p>
+            <div class="habit-form" style="padding: 12px 0 0">
+              <button class="btn" type="button" id="import-merge">Добавить к моим данным</button>
+              <button class="btn bad" type="button" id="import-replace">Заменить всё этим файлом</button>
+            </div>
+          </div>
+          <div class="msg" role="status"></div>
+        </div>
+
+        <form class="set" id="set-password">
+          <h3 id="password-title">Сменить пароль</h3>
+          <input type="email" id="password-user" autocomplete="username" hidden />
+          <label class="field"><span id="current-label">Текущий пароль</span><input type="password" id="set-current" autocomplete="current-password" required /></label>
+          <label class="field">Новый пароль, от 8 символов<input type="password" id="set-new" autocomplete="new-password" minlength="8" maxlength="200" required /></label>
+          <button class="btn" type="submit">Сохранить пароль</button>
+          <div class="msg" role="status"></div>
+        </form>
+
+        <div class="set" id="set-exit">
+          <button class="btn ghost" type="button" id="logout">Выйти</button>
+          <button class="btn bad" type="button" id="delete-open">Удалить аккаунт</button>
+          <form class="habit-form" id="delete-form" style="padding: 0" hidden>
+            <p>Все задачи, привычки и питание удалятся навсегда. Сначала лучше скачать данные.</p>
+            <label class="field"><span id="delete-label">Пароль для подтверждения</span><input type="password" id="delete-confirm" autocomplete="off" required /></label>
+            <button class="btn bad" type="submit">Удалить навсегда</button>
+          </form>
+          <div class="msg" role="status"></div>
+        </div>
+      </div>
+    </dialog>
+
+    <script src="/static/api.js"></script>
+    <script src="/static/app.js"></script>
+    <script src="/static/sync.js"></script>
+    <script src="/static/settings.js"></script>
+  </body>
+</html>
