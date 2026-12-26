@@ -1296,7 +1296,7 @@ form.todo-add {
 
 /* ---------- Шестерёнка и общие кнопки ---------- */
 .head-right { display: flex; align-items: center; gap: 4px; flex: none; margin-right: -8px; }
-@media (max-width: 400px) { header { gap: 8px; } .today-ring { width: 68px; height: 68px; } }
+@media (max-width: 400px) { header { gap: 8px; } .today-ring { width: 68px; height: 68px; } .today-ring svg { display: block; width: 100%; height: 100%; } }
 .gear { width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
 .gear svg { width: 24px; height: 24px; }
 .btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); }
